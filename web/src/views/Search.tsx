@@ -55,8 +55,10 @@ function videoIdFromUrl(text: string): string | null {
   }
 }
 
-type Kind = "song" | "video" | "album";
-const KIND_PARAM: Record<Kind, string | null> = { song: null, video: "videos", album: "albums" };
+type Kind = "song" | "video" | "youtube" | "album";
+const KIND_PARAM: Record<Kind, string | null> = { song: null, video: "videos", youtube: "youtube", album: "albums" };
+const kindOf = (param: string | null): Kind =>
+  (Object.keys(KIND_PARAM) as Kind[]).find((k) => KIND_PARAM[k] !== null && KIND_PARAM[k] === param) ?? "song";
 
 // The genre panel stays open when coming back from a genre page.
 let genresOpenMemo = false;
@@ -64,7 +66,7 @@ let genresOpenMemo = false;
 export default function Search() {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
-  const kind: Kind = params.get("type") === "videos" ? "video" : params.get("type") === "albums" ? "album" : "song";
+  const kind = kindOf(params.get("type"));
   const t = useT();
   const [text, setText] = useState(q);
   const [results, setResults] = useState<Track[] | null>(null);
@@ -183,7 +185,7 @@ export default function Search() {
       aria-selected={kind === k}
       onClick={() => setQuery(text || q, k)}
       className={cn(
-        "h-9 rounded-full px-4 text-sm font-medium transition-colors duration-200",
+        "h-9 shrink-0 rounded-full px-4 text-sm font-medium transition-colors duration-200",
         kind === k ? "bg-fg text-bg" : "bg-surface-3 text-fg-2 hover:text-fg",
       )}
     >
@@ -275,9 +277,14 @@ export default function Search() {
 
         {!linkId && (
           <div className="flex flex-wrap items-center gap-2">
-            <div role="tablist" aria-label={t.search.resultType} className="flex gap-2">
+            <div
+              role="tablist"
+              aria-label={t.search.resultType}
+              className="no-scrollbar -mx-4 flex max-w-[calc(100%+2rem)] gap-2 overflow-x-auto px-4 md:mx-0 md:max-w-full md:px-0"
+            >
               {tab("song", t.search.songs)}
               {tab("video", t.search.videos)}
+              {tab("youtube", t.search.youtube)}
               {tab("album", t.search.albums)}
             </div>
             <span className="flex-1" />
@@ -366,7 +373,7 @@ export default function Search() {
           <EmptyState
             icon={<MagnifyingGlassIcon size={28} />}
             title={t.search.nothingFound}
-            body={t.search.nothingFoundBody(q, kind === "song" ? t.search.videos : t.search.songs)}
+            body={t.search.nothingFoundBody(q, kind === "song" ? t.search.videos : kind === "video" ? t.search.youtube : t.search.songs)}
           />
         )}
 

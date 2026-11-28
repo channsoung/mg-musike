@@ -234,6 +234,7 @@ export const en = {
     resultType: "Result type",
     songs: "Songs",
     videos: "Videos",
+    youtube: "YouTube",
     genres: "Genres",
     list: "Search a list",
     youtubeLink: "YouTube link",

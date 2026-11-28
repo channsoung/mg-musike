@@ -9,6 +9,9 @@ export interface Track {
   kind: "song" | "video";
 }
 
+/** Songs and Videos search YouTube Music; "youtube" searches all of YouTube (news, talks, any channel). */
+export type SearchType = "song" | "video" | "youtube";
+
 export interface Playlist {
   id: string;
   name: string;

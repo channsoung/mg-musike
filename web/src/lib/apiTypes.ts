@@ -1,4 +1,4 @@
-import type { AlbumCard, AlbumPage, ArtistPage, Genre, GenreArtist, GenrePage, Library, Playlist, Track } from "./types";
+import type { AlbumCard, AlbumPage, ArtistPage, Genre, GenreArtist, GenrePage, Library, Playlist, SearchType, Track } from "./types";
 
 /**
  * What the app needs from a backend. The web app and the desktop app talk to the Musike server over HTTP
@@ -66,7 +66,7 @@ export interface SystemMedia {
 }
 
 export interface MusikeApi {
-  search(q: string, type: "song" | "video", signal?: AbortSignal): Promise<Track[]>;
+  search(q: string, type: SearchType, signal?: AbortSignal): Promise<Track[]>;
   suggest(q: string, signal?: AbortSignal): Promise<string[]>;
   radio(id: string): Promise<Track[]>;
   genres(): Promise<Genre[]>;

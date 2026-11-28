@@ -1,7 +1,7 @@
 import { Innertube } from "youtubei.js";
 import { config } from "./config.js";
 import { msg, youtubeLang, type Lang } from "./i18n.js";
-import type { Track } from "./types.js";
+import type { SearchType, Track } from "./types.js";
 import { HttpError, VIDEO_ID } from "./types.js";
 import { ytdlpSearch } from "./ytdlp.js";
 
@@ -95,16 +95,19 @@ function reason(e: unknown): string {
 
 /**
  * YouTube Music first; then plain YouTube search (another endpoint, videos only), which also covers the Android app,
- * where there is no yt-dlp; then yt-dlp on a computer.
+ * where there is no yt-dlp; then yt-dlp on a computer. The "youtube" type skips YouTube Music: its catalog only has
+ * music, so news, talks and other channels would never come up while it found any song at all.
  */
-export async function search(query: string, type: "song" | "video", lang?: Lang): Promise<Track[]> {
+export async function search(query: string, type: SearchType, lang?: Lang): Promise<Track[]> {
   const failures: string[] = [];
-  try {
-    const tracks = tracksFrom(await withClient((yt) => yt.music.search(query, { type }), lang), type);
-    if (tracks.length) return tracks;
-    failures.push("YouTube Music: no results");
-  } catch (e) {
-    failures.push(`YouTube Music: ${reason(e)}`);
+  if (type !== "youtube") {
+    try {
+      const tracks = tracksFrom(await withClient((yt) => yt.music.search(query, { type }), lang), type);
+      if (tracks.length) return tracks;
+      failures.push("YouTube Music: no results");
+    } catch (e) {
+      failures.push(`YouTube Music: ${reason(e)}`);
+    }
   }
   try {
     const result = await withClient((yt) => yt.search(query, { type: "video" }), lang);
