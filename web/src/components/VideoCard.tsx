@@ -8,6 +8,7 @@ import { useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { Equalizer } from "./Brand";
 import { DownloadMark } from "./DownloadControls";
+import { WatchedBar } from "./WatchedBar";
 
 /**
  * A video the way the YouTube app shows it: a big 16:9 thumbnail with its length in the corner, the full title on up
@@ -38,6 +39,7 @@ export const VideoCard = memo(function VideoCard({ video, onPlay }: { video: Fee
           fallback={video.thumb}
           className="aspect-video w-full transition-transform duration-300 ease-out-expo group-hover:scale-[1.03]"
         />
+        <WatchedBar id={video.id} className="h-1" />
         {video.duration > 0 && (
           <span className="absolute right-2 bottom-2 rounded-[6px] bg-black/80 px-1.5 py-0.5 font-mono text-[12px] font-medium text-white">
             {formatTime(video.duration)}

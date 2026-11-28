@@ -65,6 +65,7 @@ export const en = {
     startBody: "Find any song or music video on YouTube. It plays as audio or video, with no ads.",
     seeAll: "See all",
     yourFavorites: "Your favorites",
+    continueListening: "Continue listening",
   },
 
   channels: {
@@ -193,6 +194,8 @@ export const en = {
     watchClip: "Watch the music video",
     pictureFailed: "Couldn't load the picture",
     watchVideo: "Watch video",
+    resumed: (at: string) => `Resuming from ${at}`,
+    startOver: "Start over",
     fullScreen: "Full screen",
     exitFullScreen: "Exit full screen",
     pictureQuality: (h: number) => `Video quality: ${h}p (tap to change)`,

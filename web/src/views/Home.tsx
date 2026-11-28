@@ -1,5 +1,5 @@
 import { CaretRightIcon, ClockCounterClockwiseIcon, HeartIcon, MagnifyingGlassIcon, PlayIcon, UserCircleIcon } from "@phosphor-icons/react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Artwork } from "../components/Artwork";
 import { LogoMark } from "../components/Brand";
@@ -8,7 +8,7 @@ import { TrackList, TrackListSkeleton } from "../components/TrackList";
 import { useT } from "../i18n";
 import { paths } from "../lib/routes";
 import type { FollowedChannel, Track } from "../lib/types";
-import { usePlayer } from "../player/player";
+import { END_MARGIN, usePlayer } from "../player/player";
 import { useAppearance } from "../stores/appearance";
 import { newCount, useChannels } from "../stores/channels";
 import { useLibrary } from "../stores/library";
@@ -95,7 +95,17 @@ function ChannelBlock({ channel }: { channel: FollowedChannel }) {
 }
 
 export default function Home() {
-  const { favorites, playlists, history, channels, status } = useLibrary();
+  const { favorites, playlists, history, channels, progress, status } = useLibrary();
+  // Long videos started but not finished, most recent first: like YouTube's "Continue watching".
+  const resuming = useMemo(
+    () =>
+      Object.values(progress)
+        .filter((p) => p.position > 15 && p.position < p.duration - END_MARGIN)
+        .sort((a, b) => b.at - a.at)
+        .slice(0, 6)
+        .map((p) => p.track),
+    [progress],
+  );
   const playList = usePlayer((s) => s.playList);
   const navigate = useNavigate();
   const t = useT();
@@ -164,6 +174,14 @@ export default function Home() {
               />
             ))}
           </div>}
+
+          {resuming.length > 0 && (
+            <Section title={t.home.continueListening}>
+              <div className="px-2 md:px-3">
+                <TrackList tracks={resuming} header={false} showAlbum={false} />
+              </div>
+            </Section>
+          )}
 
           {channels.length > 0 && (
             <Section title={t.channels.fromYourChannels}>

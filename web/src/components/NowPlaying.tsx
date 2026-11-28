@@ -28,6 +28,7 @@ import { Artwork } from "./Artwork";
 import { Marquee } from "./Marquee";
 import { FavoriteButton, ModeSwitch, Scrubber, Transport } from "./Controls";
 import { Description, DescriptionPage } from "./Description";
+import { DownloadButton } from "./DownloadControls";
 import { IconButton } from "./IconButton";
 import { LyricsView } from "./Lyrics";
 import { QueueList } from "./Queue";
@@ -173,7 +174,10 @@ function TrackHeading({ track, large = false }: { track: Track; large?: boolean 
           )}
         </p>
       </div>
-      <FavoriteButton track={track} size={large ? "lg" : "md"} />
+      <div className="-mr-1 flex shrink-0 items-center">
+        <DownloadButton track={track} size={large ? "lg" : "md"} />
+        <FavoriteButton track={track} size={large ? "lg" : "md"} />
+      </div>
     </div>
   );
 }

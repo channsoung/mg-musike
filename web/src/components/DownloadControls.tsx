@@ -3,6 +3,7 @@ import { useT } from "../i18n";
 import { cn } from "../lib/format";
 import type { Track } from "../lib/types";
 import { useDownloads, useDownloadState } from "../stores/downloads";
+import { toast } from "../stores/ui";
 import { IconButton } from "./IconButton";
 
 /** A ring that fills as a download goes; spins while the size isn't known yet. */
@@ -43,6 +44,45 @@ export function DownloadMark({ id }: { id: string }) {
     <span className="shrink-0 text-accent-text" aria-label={t.downloads.downloading(state.progress === null ? null : Math.round(state.progress * 100))}>
       <ProgressRing progress={state.progress} size={13} />
     </span>
+  );
+}
+
+/**
+ * Download for one track, next to the ♥ in Now Playing: tap to download, tap again to cancel while it runs. Once
+ * saved it shows a filled icon, and a tap offers to remove it (in a notice with an action, so it's never by accident).
+ */
+export function DownloadButton({ track, size = "md" }: { track: Track; size?: "sm" | "md" | "lg" }) {
+  const t = useT();
+  const available = useDownloads((s) => s.available);
+  const state = useDownloadState(track.id);
+  if (!available) return null;
+  const icon = size === "lg" ? 24 : 19;
+  const { download, cancel, remove } = useDownloads.getState();
+
+  if (state === "done") {
+    return (
+      <IconButton
+        label={t.downloads.downloaded}
+        size={size}
+        active
+        onClick={() => toast(t.downloads.downloaded, "info", { label: t.downloads.remove, run: () => void remove(track.id) })}
+      >
+        <ArrowCircleDownIcon size={icon} weight="fill" />
+      </IconButton>
+    );
+  }
+  if (state && state.status !== "error") {
+    const percent = state.progress === null ? null : Math.round(state.progress * 100);
+    return (
+      <IconButton label={`${t.downloads.downloading(percent)} · ${t.downloads.cancel}`} size={size} onClick={() => cancel(track.id)} className="text-accent-text">
+        <ProgressRing progress={state.progress} size={icon} />
+      </IconButton>
+    );
+  }
+  return (
+    <IconButton label={t.downloads.download} size={size} onClick={() => download([track])}>
+      <DownloadSimpleIcon size={icon} />
+    </IconButton>
   );
 }
 

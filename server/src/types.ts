@@ -39,6 +39,8 @@ export interface Library {
   history: Track[];
   /** Absent in libraries from before Musike could follow channels. */
   channels?: FollowedChannel[];
+  /** Where each long video was left, by id, for resuming it (like YouTube's watch history). */
+  progress?: Record<string, Progress>;
 }
 
 import { tr, type Text } from "./i18n.js";
@@ -59,4 +61,14 @@ export class HttpError extends Error {
   ) {
     super(tr("en", text));
   }
+}
+
+/** How far a long video was played, to resume it there. */
+export interface Progress {
+  track: Track;
+  /** Seconds reached; equal to `duration` once it was played to the end. */
+  position: number;
+  duration: number;
+  /** When it was last played (ms since 1970). */
+  at: number;
 }

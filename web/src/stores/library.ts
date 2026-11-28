@@ -1,11 +1,14 @@
 import { create } from "zustand";
 import { getT } from "../i18n";
 import { api } from "../lib/api";
-import type { FollowedChannel, Library, Playlist, Track } from "../lib/types";
+import type { FollowedChannel, Library, Playlist, Progress, Track } from "../lib/types";
 import { toast } from "./ui";
 
 interface LibraryState extends Library {
   channels: FollowedChannel[];
+  progress: Record<string, Progress>;
+  /** Where a long video was left (seconds); a negative position forgets it. */
+  saveProgress: (t: Track, position: number, duration: number) => void;
   status: "idle" | "loading" | "ready" | "error";
   load: () => Promise<void>;
   isFollowing: (id: string) => boolean;
@@ -28,13 +31,14 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   playlists: [],
   history: [],
   channels: [],
+  progress: {},
   status: "idle",
 
   load: async () => {
     set({ status: "loading" });
     try {
       const lib = await api.library();
-      set({ ...lib, channels: lib.channels ?? [], status: "ready" });
+      set({ ...lib, channels: lib.channels ?? [], progress: lib.progress ?? {}, status: "ready" });
     } catch {
       set({ status: "error" });
     }
@@ -86,6 +90,16 @@ export const useLibrary = create<LibraryState>((set, get) => ({
       set({ favorites: prev });
       toast((e as Error).message, "error");
     }
+  },
+
+  saveProgress: (track, position, duration) => {
+    set((s) => {
+      const progress = { ...s.progress };
+      if (position < 0) delete progress[track.id];
+      else progress[track.id] = { track, position: Math.min(position, duration || position), duration, at: Date.now() };
+      return { progress };
+    });
+    api.saveProgress(track, position, duration).catch(() => {});
   },
 
   recordPlay: (track) => {

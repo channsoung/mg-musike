@@ -1,5 +1,5 @@
 import { msg } from "./i18n.js";
-import { ALBUM_ID, CHANNEL_ID, HttpError, VIDEO_ID, type FollowedChannel, type Library, type Playlist, type Track } from "./types.js";
+import { ALBUM_ID, CHANNEL_ID, HttpError, VIDEO_ID, type FollowedChannel, type Library, type Playlist, type Progress, type Track } from "./types.js";
 
 // No Node-only imports here: the Android app runs this same module, with its own storage.
 
@@ -102,6 +102,46 @@ export async function pushHistory(track: Track): Promise<Track[]> {
   lib.history = [track, ...lib.history.filter((t) => t.id !== track.id)].slice(0, HISTORY_LIMIT);
   await persist();
   return lib.history;
+}
+
+// Where long videos were left, for resuming them.
+
+const MAX_PROGRESS = 300;
+
+/** Keeps the most recently played `MAX_PROGRESS` entries. */
+function trimProgress(progress: Record<string, Progress>): Record<string, Progress> {
+  const entries = Object.entries(progress);
+  if (entries.length <= MAX_PROGRESS) return progress;
+  return Object.fromEntries(entries.sort((a, b) => b[1].at - a[1].at).slice(0, MAX_PROGRESS));
+}
+
+/** A progress entry from an untrusted source, or null. */
+function cleanProgress(input: unknown): Progress | null {
+  const p = (input ?? {}) as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+  const position = num(p.position);
+  const duration = num(p.duration);
+  const at = num(p.at);
+  if (position === null || duration === null || at === null) return null;
+  try {
+    return { track: sanitizeTrack(p.track), position: Math.min(position, duration || position), duration, at };
+  } catch {
+    return null;
+  }
+}
+
+/** Saves how far `track` was played (seconds), or clears it with a negative position. */
+export async function saveProgress(track: Track, position: number, duration: number): Promise<Record<string, Progress>> {
+  const lib = await load();
+  const progress = { ...(lib.progress ?? {}) };
+  if (position < 0) delete progress[track.id];
+  else {
+    const entry = cleanProgress({ track, position, duration, at: Date.now() });
+    if (entry) progress[track.id] = entry;
+  }
+  lib.progress = trimProgress(progress);
+  await persist();
+  return lib.progress;
 }
 
 export async function createPlaylist(name: string, tracks: Track[] = []): Promise<Playlist> {
@@ -222,7 +262,18 @@ function cleanLibrary(input: unknown): Library {
     .slice(0, MAX_CHANNELS)
     .map(sanitizeChannel)
     .filter((c): c is FollowedChannel => !!c);
-  return { favorites: cleanTracks(lib.favorites), playlists, history: cleanTracks(lib.history, HISTORY_LIMIT), channels };
+  const progress: Record<string, Progress> = {};
+  for (const raw of Object.values((lib.progress ?? {}) as Record<string, unknown>).slice(0, MAX_PROGRESS * 2)) {
+    const entry = cleanProgress(raw);
+    if (entry) progress[entry.track.id] = entry;
+  }
+  return {
+    favorites: cleanTracks(lib.favorites),
+    playlists,
+    history: cleanTracks(lib.history, HISTORY_LIMIT),
+    channels,
+    progress: trimProgress(progress),
+  };
 }
 
 export interface ImportResult {
@@ -281,6 +332,12 @@ export async function importLibrary(input: unknown, mode: "merge" | "replace"): 
   lib.history = union(lib.history, incoming.history).list.slice(0, HISTORY_LIMIT);
   const followed = new Set((lib.channels ?? []).map((c) => c.id));
   lib.channels = [...(lib.channels ?? []), ...(incoming.channels ?? []).filter((c) => !followed.has(c.id))].slice(0, MAX_CHANNELS);
+  // Where videos were left: the most recent of the two wins, video by video.
+  const progress = { ...(lib.progress ?? {}) };
+  for (const [id, entry] of Object.entries(incoming.progress ?? {})) {
+    if (!progress[id] || progress[id].at < entry.at) progress[id] = entry;
+  }
+  lib.progress = trimProgress(progress);
   await persist();
   return result;
 }

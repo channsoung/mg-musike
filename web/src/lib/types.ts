@@ -60,6 +60,8 @@ export interface Library {
   playlists: Playlist[];
   history: Track[];
   channels?: FollowedChannel[];
+  /** Where each long video was left, by id, for resuming it (like YouTube's watch history). */
+  progress?: Record<string, Progress>;
 }
 
 export interface Genre {
@@ -152,4 +154,14 @@ export interface ArtistCard {
 export interface TrackLinks {
   artistId: string | null;
   albumId: string | null;
+}
+
+/** How far a long video was played, to resume it there. */
+export interface Progress {
+  track: Track;
+  /** Seconds reached; equal to `duration` once it was played to the end. */
+  position: number;
+  duration: number;
+  /** When it was last played (ms since 1970). */
+  at: number;
 }

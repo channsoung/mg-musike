@@ -9,6 +9,7 @@ import { useLibrary } from "../stores/library";
 import { useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { DownloadMark } from "./DownloadControls";
+import { WatchedBar } from "./WatchedBar";
 import { Marquee } from "./Marquee";
 import { Equalizer } from "./Brand";
 
@@ -57,8 +58,9 @@ const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, s
         {isCurrent ? <Equalizer live={isPlaying} /> : position + 1}
       </span>
 
-      <div className="pointer-events-none relative">
+      <div className="pointer-events-none relative overflow-hidden rounded-[10px]">
         <Artwork src={track.thumb} className="size-11 rounded-[10px]" />
+        <WatchedBar id={track.id} />
         {isCurrent && (
           <span className="absolute inset-0 grid place-items-center rounded-[10px] bg-black/45 md:hidden">
             <Equalizer live={isPlaying} />

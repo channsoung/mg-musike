@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { getT, useT } from "../i18n";
 import { api, capabilities, explainStreamError, streamSource, systemMedia, type ApiError, type ErrorCode } from "../lib/api";
 import { createAudio } from "../lib/audio";
-import { shuffled } from "../lib/format";
+import { formatTime, shuffled } from "../lib/format";
 import type { Track } from "../lib/types";
 import { useLibrary } from "../stores/library";
 import { openSettings } from "../stores/system";
@@ -60,6 +60,15 @@ interface PlayerState {
   setQuality: (q: Quality) => void;
   setAutoRadio: (on: boolean) => void;
 }
+
+/** Videos at least this long (seconds) remember where they were left: news, talks, long mixes, not songs. */
+const RESUME_MIN = 300;
+/** Stopped within this many seconds of the end, a video counts as finished. */
+export const END_MARGIN = 30;
+const PROGRESS_EVERY = 15_000;
+
+/** Whether `track` resumes where it was left (YouTube videos of five minutes or more). */
+export const resumable = (track: Track, duration = track.duration) => track.kind === "video" && duration >= RESUME_MIN;
 
 // Media elements live outside React so playback survives any re-render or route change.
 // On iOS this is the native player behind the same API (see lib/audio.ts).
@@ -148,6 +157,22 @@ export const usePlayer = create<PlayerState>((set, get) => {
     get().preferVideo && track.kind === "song" && clipFor.get(track.id) === null ? ("noClip" as const) : null;
   const activeMedia = (): HTMLMediaElement | null => (loaded ? mediaFor(loaded.kind) : null);
 
+  // Resume, like YouTube's watch history: where each long video was left is kept in the library (and its backups),
+  // saved every few seconds while it plays, on pause, when another track starts and at the end.
+  let lastProgressSave = 0;
+
+  function saveProgress(finished = false) {
+    const s = get();
+    const track = s.queue[s.index];
+    const duration = s.duration || track?.duration || 0;
+    if (!track || !resumable(track, duration)) return;
+    if (!finished && s.position < 5) return;
+    lastProgressSave = Date.now();
+    // The last moments count as watched to the end, so it starts over next time.
+    const position = finished || s.position >= duration - END_MARGIN ? duration : s.position;
+    useLibrary.getState().saveProgress(track, position, duration);
+  }
+
   function play(media: HTMLMediaElement) {
     media.play().catch((err: DOMException) => {
       if (err.name === "AbortError") return; // src changed mid-start
@@ -159,6 +184,18 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const s = get();
     const track = s.queue[index];
     if (!track) return;
+    // Where the track being left was, before it's replaced.
+    if (s.status !== "idle") saveProgress();
+
+    // A long video played before carries on where it was left, like YouTube's watch history.
+    if (opts.startAt === undefined) {
+      const saved = useLibrary.getState().progress[track.id];
+      if (saved && resumable(track, saved.duration) && saved.position > 15 && saved.position < saved.duration - END_MARGIN) {
+        opts = { ...opts, startAt: saved.position };
+        const t = getT();
+        toast(t.player.resumed(formatTime(saved.position)), "info", { label: t.player.startOver, run: () => get().seek(0) });
+      }
+    }
 
     // Video mode on a song: find its music video first, then load whichever fits.
     if (needsClipLookup(track, s.preferVideo)) {
@@ -255,6 +292,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   }
 
   function onEnded() {
+    saveProgress(true);
     const s = get();
     if (s.repeat === "one") {
       const media = activeMedia();
@@ -333,6 +371,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (!isActive() || media.ended || get().status === "loading" || get().status === "error") return;
       set({ status: "paused" });
       syncPlaybackState();
+      saveProgress();
     });
     media.addEventListener("waiting", () => {
       if (isActive() && !media.paused) set({ status: "loading" });
@@ -341,6 +380,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (!isActive() || pendingSeek > 0) return;
       if (Math.abs(media.currentTime - get().position) >= 0.2) set({ position: media.currentTime });
       syncSystemMedia(); // throttled on the other side
+      if (get().status === "playing" && Date.now() - lastProgressSave > PROGRESS_EVERY) saveProgress();
     });
     media.addEventListener("progress", () => {
       if (!isActive() || !media.buffered.length) return;

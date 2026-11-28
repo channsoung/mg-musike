@@ -62,6 +62,7 @@ export const km: Messages = {
     startBody: "ស្វែងរកបទចម្រៀង ឬវីដេអូចម្រៀងណាមួយនៅលើ YouTube។ ចាក់ជាសំឡេង ឬវីដេអូ ដោយគ្មានពាណិជ្ជកម្ម។",
     seeAll: "មើលទាំងអស់",
     yourFavorites: "ចំណូលចិត្តរបស់អ្នក",
+    continueListening: "បន្តស្ដាប់",
   },
 
   channels: {
@@ -190,6 +191,8 @@ export const km: Messages = {
     watchClip: "មើលវីដេអូចម្រៀង",
     pictureFailed: "មិនអាចផ្ទុករូបភាពបានទេ",
     watchVideo: "មើលវីដេអូ",
+    resumed: (at) => `បន្តពី ${at}`,
+    startOver: "ចាប់ផ្ដើមឡើងវិញ",
     fullScreen: "ពេញអេក្រង់",
     exitFullScreen: "ចេញពីពេញអេក្រង់",
     pictureQuality: (h) => `គុណភាពវីដេអូ៖ ${h}p (ចុចដើម្បីប្ដូរ)`,
