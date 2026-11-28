@@ -8,6 +8,11 @@ create table if not exists public.libraries (
   updated_at timestamptz not null default now()
 );
 
+-- Signed-in people may use the table at all (newer projects don't grant this on new tables by themselves); which rows
+-- they can touch is decided by the policies below. Visitors who aren't signed in get nothing.
+grant select, insert, update, delete on public.libraries to authenticated;
+revoke all on public.libraries from anon;
+
 -- Row Level Security: each signed-in person can read and write their own row, and nobody else's. This is what makes
 -- the publishable key safe to ship inside the app.
 alter table public.libraries enable row level security;
