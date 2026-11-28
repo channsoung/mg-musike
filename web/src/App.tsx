@@ -25,6 +25,7 @@ import { toast, useUi } from "./stores/ui";
 import Album from "./views/Album";
 import Artist from "./views/Artist";
 import BatchSearch from "./views/BatchSearch";
+import Channel from "./views/Channel";
 import Collection from "./views/Collection";
 import Downloads from "./views/Downloads";
 import Genre from "./views/Genre";
@@ -135,6 +136,7 @@ export default function App() {
               <Route path={paths.favorites} element={<Collection kind="favorites" />} />
               <Route path={paths.history} element={<Collection kind="history" />} />
               <Route path={paths.downloads} element={<Downloads />} />
+              <Route path="/channel/:id" element={<Channel />} />
               <Route path="/playlist/:id" element={<Collection kind="playlist" />} />
               <Route path="*" element={<Home />} />
             </Routes>

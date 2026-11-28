@@ -67,6 +67,26 @@ export const en = {
     yourFavorites: "Your favorites",
   },
 
+  channels: {
+    title: "Channels",
+    follow: "Follow",
+    following: "Following",
+    followChannel: "Follow channel",
+    unfollowChannel: "Unfollow channel",
+    goToChannel: "Go to channel",
+    followed: (name: string) => `Following ${name}`,
+    unfollowed: (name: string) => `Unfollowed ${name}`,
+    fromYourChannels: "From channels you follow",
+    newCount: (n: number) => `${n} new`,
+    latest: "Latest videos",
+    label: "Channel",
+    playAll: (name: string) => `Play the latest from ${name}`,
+    failed: "Couldn't load this channel",
+    noVideos: "This channel has no videos to play yet.",
+    notFound: "Couldn't find this video's channel",
+    sub: (n: number) => count(n, "channel", "channels"),
+  },
+
   downloads: {
     title: "Downloads",
     label: "On this phone",

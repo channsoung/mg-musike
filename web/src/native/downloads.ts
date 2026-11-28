@@ -96,6 +96,13 @@ export async function localSource(id: string): Promise<string | null> {
   return s ? srcOf(s.file) : null;
 }
 
+/** The saved cover of a downloaded track, as a web view address; null when there is none. */
+export async function localArtwork(id: string): Promise<string | null> {
+  await loaded;
+  const art = index[id]?.art;
+  return art ? srcOf(art) : null;
+}
+
 /** The saved lyrics of a downloaded track; undefined when it isn't downloaded. */
 export async function localLyrics(id: string): Promise<Lyrics | null | undefined> {
   await loaded;

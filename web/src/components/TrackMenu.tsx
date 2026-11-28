@@ -1,5 +1,6 @@
 import {
   ArrowSquareOutIcon,
+  BellSimpleIcon,
   DownloadSimpleIcon,
   HeartIcon,
   ListPlusIcon,
@@ -8,6 +9,7 @@ import {
   QueueIcon,
   RadioIcon,
   TrashIcon,
+  UserCircleIcon,
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -16,10 +18,13 @@ import { MD, useMediaQuery } from "../hooks/useMediaQuery";
 import { useT } from "../i18n";
 import { cn } from "../lib/format";
 import { usePlayer } from "../player/player";
-import type { Track } from "../lib/types";
+import { useNavigate } from "react-router";
+import { paths } from "../lib/routes";
+import type { FollowedChannel, Track } from "../lib/types";
+import { channelOf } from "../stores/channels";
 import { useDownloads, useDownloadState } from "../stores/downloads";
 import { useLibrary } from "../stores/library";
-import { useUi } from "../stores/ui";
+import { toast, useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { ProgressRing } from "./DownloadControls";
 import { Marquee } from "./Marquee";
@@ -39,6 +44,30 @@ function Item({ icon, children, onClick, danger }: { icon: ReactNode; children: 
       <span className={cn("shrink-0", danger ? "text-danger" : "text-fg-2")}>{icon}</span>
       {children}
     </button>
+  );
+}
+
+/** Go to the track's channel, and follow or unfollow it. */
+function ChannelItems({ track, done }: { track: Track; done: () => void }) {
+  const t = useT();
+  const navigate = useNavigate();
+  const following = useLibrary((s) => !!track.channelId && s.channels.some((c) => c.id === track.channelId));
+  const withChannel = (fn: (c: FollowedChannel) => void) => () => {
+    done();
+    void channelOf(track).then((c) => (c ? fn(c) : toast(t.channels.notFound, "error")));
+  };
+  return (
+    <>
+      <Item icon={<UserCircleIcon size={18} />} onClick={withChannel((c) => navigate(paths.channel(c.id)))}>
+        {t.channels.goToChannel}
+      </Item>
+      <Item
+        icon={<BellSimpleIcon size={18} weight={following ? "fill" : "regular"} className={following ? "text-accent-text" : ""} />}
+        onClick={withChannel((c) => void useLibrary.getState().toggleFollow(c))}
+      >
+        {following ? t.channels.unfollowChannel : t.channels.followChannel}
+      </Item>
+    </>
   );
 }
 
@@ -143,6 +172,7 @@ export function TrackMenu() {
         </Item>
       )}
       <div className="mx-3 my-1 h-px bg-line" />
+      <ChannelItems track={menu.track} done={close} />
       <Item
         icon={<ArrowSquareOutIcon size={18} />}
         onClick={run(() => window.open(`https://www.youtube.com/watch?v=${menu.track.id}`, "_blank", "noopener"))}

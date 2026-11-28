@@ -11,7 +11,7 @@ import {
   type SystemJob,
   type SystemMedia,
 } from "./apiTypes";
-import type { AlbumCard, AlbumPage, ArtistPage, Genre, GenreArtist, GenrePage, Library, Lyrics, Playlist, SearchType, Track, VideoDetails } from "./types";
+import type { AlbumCard, AlbumPage, ArtistPage, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, SearchType, Track, VideoDetails } from "./types";
 
 // The HTTP backend: the Musike server (web app, desktop app). The Android build swaps this module for native/api.ts.
 export * from "./apiTypes";
@@ -61,6 +61,9 @@ export const api: MusikeApi = {
       { signal },
     ).then((r) => r.lyrics),
   details: (id: string, signal?: AbortSignal) => request<VideoDetails>(`/api/details/${id}`, { signal }),
+  channelFeed: (id: string, signal?: AbortSignal) => request<ChannelFeed>(`/api/channels/${id}/feed`, { signal }),
+  followChannel: (c: FollowedChannel) => request<{ channels: FollowedChannel[] }>("/api/channels", { method: "POST", json: c }),
+  unfollowChannel: (id: string) => request<{ channels: FollowedChannel[] }>(`/api/channels/${id}`, { method: "DELETE" }),
   prepare: (id: string, signal?: AbortSignal) =>
     request<Prepared>(`/api/prepare/${id}`, {
       method: "POST",

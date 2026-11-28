@@ -1,5 +1,5 @@
-import { ClockCounterClockwiseIcon, HeartIcon, MagnifyingGlassIcon, PlayIcon } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { CaretRightIcon, ClockCounterClockwiseIcon, HeartIcon, MagnifyingGlassIcon, PlayIcon, UserCircleIcon } from "@phosphor-icons/react";
+import { useEffect, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Artwork } from "../components/Artwork";
 import { LogoMark } from "../components/Brand";
@@ -7,9 +7,10 @@ import { PageHeader, Section } from "../components/Page";
 import { TrackList, TrackListSkeleton } from "../components/TrackList";
 import { useT } from "../i18n";
 import { paths } from "../lib/routes";
-import type { Track } from "../lib/types";
+import type { FollowedChannel, Track } from "../lib/types";
 import { usePlayer } from "../player/player";
 import { useAppearance } from "../stores/appearance";
+import { newCount, useChannels } from "../stores/channels";
 import { useLibrary } from "../stores/library";
 
 function Shortcut({ to, label, tracks, cover }: { to: string; label: string; tracks: Track[]; cover: ReactNode }) {
@@ -51,13 +52,55 @@ function RecentCard({ track, onPlay }: { track: Track; onPlay: () => void }) {
   );
 }
 
+/** One followed channel on Home: its avatar and name, how many videos are new, and the newest three. */
+function ChannelBlock({ channel }: { channel: FollowedChannel }) {
+  const t = useT();
+  const state = useChannels((s) => s.feeds[channel.id]);
+  const seen = useChannels((s) => s.seen[channel.id]);
+  const load = useChannels((s) => s.load);
+
+  useEffect(() => {
+    void load(channel.id);
+  }, [channel.id, load]);
+
+  const feed = state?.status === "ok" ? state.feed : null;
+  const fresh = feed ? newCount(feed, seen) : 0;
+  return (
+    <div className="flex flex-col gap-1">
+      <Link to={paths.channel(channel.id)} className="flex items-center gap-3 rounded-[14px] px-4 py-1.5 hover:bg-surface-2 md:px-6">
+        {channel.thumb ? (
+          <Artwork src={channel.thumb} className="size-9 rounded-full" />
+        ) : (
+          <span className="grid size-9 place-items-center rounded-full bg-surface-3 text-fg-2">
+            <UserCircleIcon size={20} />
+          </span>
+        )}
+        <span className="min-w-0 flex-1 truncate font-medium">{channel.name}</span>
+        {fresh > 0 && (
+          <span className="shrink-0 rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-accent-ink">{t.channels.newCount(fresh)}</span>
+        )}
+        <CaretRightIcon size={16} className="shrink-0 text-fg-3" />
+      </Link>
+      <div className="px-2 md:px-3">
+        {!state || state.status === "loading" ? (
+          <TrackListSkeleton rows={2} />
+        ) : feed ? (
+          <TrackList tracks={feed.videos.slice(0, 3)} context={feed.videos} header={false} showAlbum={false} />
+        ) : (
+          <p className="px-2 py-2 text-sm text-fg-3">{t.channels.failed}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
-  const { favorites, playlists, history, status } = useLibrary();
+  const { favorites, playlists, history, channels, status } = useLibrary();
   const playList = usePlayer((s) => s.playList);
   const navigate = useNavigate();
   const t = useT();
   const show = useAppearance();
-  const empty = status === "ready" && !favorites.length && !playlists.length && !history.length;
+  const empty = status === "ready" && !favorites.length && !playlists.length && !history.length && !channels.length;
 
   return (
     <div className="pb-8">
@@ -121,6 +164,16 @@ export default function Home() {
               />
             ))}
           </div>}
+
+          {channels.length > 0 && (
+            <Section title={t.channels.fromYourChannels}>
+              <div className="flex flex-col gap-4">
+                {channels.map((c) => (
+                  <ChannelBlock key={c.id} channel={c} />
+                ))}
+              </div>
+            </Section>
+          )}
 
           {show.homeRecent && history.length > 0 && (
             <Section

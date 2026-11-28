@@ -3,6 +3,7 @@ import { createServer } from "node:net";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import { ALBUM_ID, album, ARTIST_ID, artist, GENRE_ID, genre, genreArtists, genres, searchAlbums } from "./browse.js";
+import { channelFeed } from "./channels.js";
 import { config } from "./config.js";
 import * as library from "./library.js";
 import { fileStorage } from "./libraryFile.js";
@@ -74,6 +75,12 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
   });
 
   app.get("/api/details/:id", async (req) => details(videoId(req.params), langOf(req)));
+
+  app.get("/api/channels/:id/feed", async (req) => channelFeed((req.params as { id: string }).id, langOf(req)));
+
+  app.post("/api/channels", async (req) => ({ channels: await library.followChannel(req.body) }));
+
+  app.delete("/api/channels/:id", async (req) => ({ channels: await library.unfollowChannel((req.params as { id: string }).id) }));
 
   app.get("/api/lyrics/:id", async (req) => {
     const id = videoId(req.params);

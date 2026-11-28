@@ -4,8 +4,12 @@ import { downloader, type DownloadEntry } from "../lib/api";
 import type { Track } from "../lib/types";
 import { toast } from "./ui";
 
-/** Two at a time: quick enough, and gentle on the phone's connection and on YouTube. */
-const PARALLEL = 2;
+/**
+ * One at a time, with a short pause between tracks: a whole playlist asked for at once looks like a bot to YouTube,
+ * which then makes the connection "sign in to confirm you're not a bot" for a while.
+ */
+const PARALLEL = 1;
+const PAUSE_MS = 1500;
 
 export interface Pending {
   status: "queued" | "downloading" | "error";
@@ -58,6 +62,7 @@ export const useDownloads = create<DownloadsState>((set, get) => {
         toast(getT().downloads.failed(track.title), "error");
       }
     } finally {
+      if (queue.length) await new Promise((r) => setTimeout(r, PAUSE_MS));
       active--;
       pump();
     }

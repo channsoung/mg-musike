@@ -1,5 +1,6 @@
-import type { Lang } from "./i18n.js";
-import { text, withClient } from "./search.js";
+import { msg, type Lang } from "./i18n.js";
+import { freshSession, text, withClient } from "./search.js";
+import { HttpError } from "./types.js";
 
 /**
  * A track's audio asked straight from YouTube's API, without yt-dlp. The Android app plays it this way, and the
@@ -39,15 +40,25 @@ export async function fetchRemoteClients(key: "clients" | "ios" = "clients"): Pr
   }
 }
 
-/** Tries each client in turn. Throws with YouTube's reason (or an empty message) when none of them has audio. */
-export async function directAudio(id: string, clients: string[], lang?: Lang): Promise<DirectAudio> {
+const BOT_CHECK = /not a bot|sign in to confirm|confirme que você não é um robô/i;
+
+/**
+ * Tries each client in turn. Throws with YouTube's reason (or an empty message) when none of them has audio.
+ *
+ * "Sign in to confirm you're not a bot" is YouTube flagging this connection's anonymous session, often after a burst
+ * of requests. A new session (new visitor data) frequently gets past it, so the clients are tried once more with one;
+ * if YouTube still refuses, the error says so in the app's words (with the code the app uses to explain it).
+ */
+export async function directAudio(id: string, clients: string[], lang?: Lang, retried = false): Promise<DirectAudio> {
   let reason = "";
+  let botCheck = false;
   for (const client of clients) {
     try {
       const info: any = await withClient((yt) => yt.getBasicInfo(id, { client: client as never }), lang);
       const status = info.playability_status;
       if (status?.status && status.status !== "OK") {
         reason = text(status.reason) || reason;
+        if (status.status === "LOGIN_REQUIRED" && BOT_CHECK.test(reason)) botCheck = true;
         continue;
       }
       const formats: any[] = [...(info.streaming_data?.adaptive_formats ?? []), ...(info.streaming_data?.formats ?? [])].filter(
@@ -68,7 +79,15 @@ export async function directAudio(id: string, clients: string[], lang?: Lang): P
       };
     } catch (e) {
       reason = (e as Error).message || reason;
+      if (BOT_CHECK.test(reason)) botCheck = true;
     }
+  }
+  if (botCheck) {
+    if (!retried) {
+      freshSession(lang);
+      return directAudio(id, clients, lang, true);
+    }
+    throw new HttpError(503, msg("botCheck"), "bot_check");
   }
   throw new Error(reason);
 }

@@ -8,6 +8,7 @@ type Params = Record<string, string | number>;
 
 const en = {
   invalidVideoId: "Invalid video ID.",
+  invalidChannel: "Invalid channel.",
   emptyQuery: "Type something to search.",
   searchFailed: "Search is unavailable right now ({detail}). Try again in a moment.",
   missingTitle: "Give the song's title.",
@@ -59,6 +60,7 @@ export type MsgKey = keyof typeof en;
 
 const pt: Record<MsgKey, string> = {
   invalidVideoId: "ID de vídeo inválido.",
+  invalidChannel: "Canal inválido.",
   emptyQuery: "Digite algo para buscar.",
   searchFailed: "A busca está indisponível agora ({detail}). Tente de novo em instantes.",
   missingTitle: "Informe o título da música.",

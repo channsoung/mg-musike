@@ -1,4 +1,4 @@
-import type { AlbumCard, AlbumPage, ArtistPage, Genre, GenreArtist, GenrePage, Library, Lyrics, Playlist, SearchType, Track, VideoDetails } from "./types";
+import type { AlbumCard, AlbumPage, ArtistPage, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, SearchType, Track, VideoDetails } from "./types";
 
 /**
  * What the app needs from a backend. The web app and the desktop app talk to the Musike server over HTTP
@@ -60,7 +60,8 @@ export interface Prepared {
  * Media Session can't reach them: the Android app. Absent elsewhere.
  */
 export interface SystemMedia {
-  setTrack(track: { title: string; artist: string; album: string; artwork: string }): void;
+  /** `id` lets the platform use a downloaded track's saved cover instead of fetching it. */
+  setTrack(track: { id?: string; title: string; artist: string; album: string; artwork: string }): void;
   setState(state: { playing: boolean; position: number; duration: number }): void;
   onAction(handler: (action: "play" | "pause" | "next" | "previous" | "seek", position?: number) => void): void;
 }
@@ -81,6 +82,10 @@ export interface MusikeApi {
   lyrics(t: Track, signal?: AbortSignal): Promise<Lyrics | null>;
   /** The video's description, channel and view count. */
   details(id: string, signal?: AbortSignal): Promise<VideoDetails>;
+  /** A channel's name, avatar and newest videos. */
+  channelFeed(id: string, signal?: AbortSignal): Promise<ChannelFeed>;
+  followChannel(c: FollowedChannel): Promise<{ channels: FollowedChannel[] }>;
+  unfollowChannel(id: string): Promise<{ channels: FollowedChannel[] }>;
   prepare(id: string, signal?: AbortSignal): Promise<Prepared>;
 
   library(): Promise<Library>;

@@ -71,7 +71,10 @@ const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, s
         <p className="mt-0.5 flex items-center gap-1.5 truncate text-[13px] text-fg-2">
           <DownloadMark id={track.id} />
           {track.kind === "video" && <VideoCameraIcon size={13} className="shrink-0 text-fg-3" aria-label={t.common.video} />}
-          <span className="truncate">{track.artist || t.common.youtube}</span>
+          <span className="truncate">
+            {track.artist || t.common.youtube}
+            {"published" in track && typeof track.published === "string" && track.published ? ` · ${track.published}` : ""}
+          </span>
         </p>
       </div>
 

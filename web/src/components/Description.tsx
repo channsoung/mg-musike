@@ -1,7 +1,9 @@
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
+import { paths } from "../lib/routes";
 import { cn } from "../lib/format";
 import type { Track, VideoDetails } from "../lib/types";
 import { usePlayer } from "../player/player";
@@ -79,11 +81,18 @@ function Body({ track }: { track: Track }) {
     );
   }
   if (state.status === "error") return <p className="text-sm text-fg-2">{t.nowPlaying.descriptionFailed}</p>;
-  const { description, channel, views } = state.details;
+  const { description, channel, channelId, views } = state.details;
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs text-fg-3">
-        {[channel, views !== null ? t.nowPlaying.views(views) : null].filter(Boolean).join(" · ")}
+        {channelId ? (
+          <Link to={paths.channel(channelId)} className="font-medium text-fg-2 hover:text-fg hover:underline">
+            {channel}
+          </Link>
+        ) : (
+          channel
+        )}
+        {views !== null && ` · ${t.nowPlaying.views(views)}`}
       </p>
       {description ? (
         <p className="text-sm leading-relaxed break-words whitespace-pre-line text-fg-2">

@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { DEFAULT_CLIENTS, directAudio, fetchRemoteClients, validClients, type DirectAudio } from "../../../server/src/directAudio";
 import { msg, tr } from "../../../server/src/i18n";
+import { HttpError } from "../../../server/src/types";
 import { getLang } from "../i18n";
 import { ApiError } from "../lib/apiTypes";
 import { config } from "./shims/config";
@@ -74,6 +75,8 @@ async function resolve(id: string): Promise<DirectAudio> {
     cache.set(id, resolved);
     return resolved;
   } catch (e) {
+    // YouTube's bot check comes back in the app's own words, with the code the player explains it by.
+    if (e instanceof HttpError) throw new ApiError(e.status, tr(getLang(), e.text), e.code);
     throw new ApiError(404, (e as Error).message || tr(getLang(), msg("noAudio")));
   }
 }

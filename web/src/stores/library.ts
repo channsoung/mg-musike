@@ -1,12 +1,15 @@
 import { create } from "zustand";
 import { getT } from "../i18n";
 import { api } from "../lib/api";
-import type { Library, Playlist, Track } from "../lib/types";
+import type { FollowedChannel, Library, Playlist, Track } from "../lib/types";
 import { toast } from "./ui";
 
 interface LibraryState extends Library {
+  channels: FollowedChannel[];
   status: "idle" | "loading" | "ready" | "error";
   load: () => Promise<void>;
+  isFollowing: (id: string) => boolean;
+  toggleFollow: (c: FollowedChannel) => Promise<void>;
   isFavorite: (id: string) => boolean;
   toggleFavorite: (t: Track) => Promise<void>;
   addFavorites: (tracks: Track[]) => Promise<void>;
@@ -24,15 +27,32 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   favorites: [],
   playlists: [],
   history: [],
+  channels: [],
   status: "idle",
 
   load: async () => {
     set({ status: "loading" });
     try {
       const lib = await api.library();
-      set({ ...lib, status: "ready" });
+      set({ ...lib, channels: lib.channels ?? [], status: "ready" });
     } catch {
       set({ status: "error" });
+    }
+  },
+
+  isFollowing: (id) => get().channels.some((c) => c.id === id),
+
+  toggleFollow: async (channel) => {
+    const prev = get().channels;
+    const on = !prev.some((c) => c.id === channel.id);
+    set({ channels: on ? [channel, ...prev] : prev.filter((c) => c.id !== channel.id) });
+    try {
+      const { channels } = on ? await api.followChannel(channel) : await api.unfollowChannel(channel.id);
+      set({ channels });
+      toast(on ? getT().channels.followed(channel.name) : getT().channels.unfollowed(channel.name));
+    } catch (e) {
+      set({ channels: prev });
+      toast((e as Error).message, "error");
     }
   },
 

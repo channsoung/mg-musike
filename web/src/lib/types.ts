@@ -7,6 +7,26 @@ export interface Track {
   thumb: string;
   art: string;
   kind: "song" | "video";
+  /** The uploading channel ("UC…"), when known. */
+  channelId?: string;
+}
+
+/** A YouTube channel the listener follows (see server/src/channels.ts). */
+export interface FollowedChannel {
+  id: string;
+  name: string;
+  thumb: string;
+}
+
+/** A channel's video, with how long ago it was published. */
+export interface FeedVideo extends Track {
+  published: string;
+  age: number;
+}
+
+export interface ChannelFeed {
+  channel: FollowedChannel;
+  videos: FeedVideo[];
 }
 
 /** Songs and Videos search YouTube Music; "youtube" searches all of YouTube (news, talks, any channel). */
@@ -24,6 +44,7 @@ export interface Library {
   favorites: Track[];
   playlists: Playlist[];
   history: Track[];
+  channels?: FollowedChannel[];
 }
 
 export interface Genre {
@@ -101,5 +122,6 @@ export interface Lyrics {
 export interface VideoDetails {
   description: string;
   channel: string;
+  channelId: string;
   views: number | null;
 }

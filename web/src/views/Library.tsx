@@ -1,4 +1,5 @@
-import { DatabaseIcon, PlusIcon } from "@phosphor-icons/react";
+import { DatabaseIcon, PlusIcon, UserCircleIcon } from "@phosphor-icons/react";
+import { Artwork } from "../components/Artwork";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Cover, type CoverKind } from "../components/Cover";
@@ -36,7 +37,7 @@ function Entry({ to, name, kind, tracks, sub }: { to: string; name: string; kind
 }
 
 export default function Library() {
-  const { favorites, playlists, history, createPlaylist } = useLibrary();
+  const { favorites, playlists, history, channels, createPlaylist } = useLibrary();
   const downloads = useDownloads(useShallow((s) => ({ available: s.available, entries: s.entries })));
   const downloadList = Object.values(downloads.entries);
   const [creating, setCreating] = useState(false);
@@ -93,6 +94,28 @@ export default function Library() {
         <p className="px-4 pt-6 text-sm text-fg-2 md:px-6">
           {t.library.noPlaylists}
         </p>
+      )}
+
+      {channels.length > 0 && (
+        <section className="pt-8">
+          <h2 className="px-4 pb-2 text-lg font-semibold tracking-tight md:px-6">{t.channels.title}</h2>
+          <ul className="no-scrollbar flex gap-4 overflow-x-auto px-4 md:px-6">
+            {channels.map((c) => (
+              <li key={c.id} className="w-24 shrink-0">
+                <Link to={paths.channel(c.id)} className="flex flex-col items-center gap-2 text-center">
+                  {c.thumb ? (
+                    <Artwork src={c.thumb} className="size-20 rounded-full" />
+                  ) : (
+                    <span className="grid size-20 place-items-center rounded-full bg-surface-3 text-fg-2">
+                      <UserCircleIcon size={36} />
+                    </span>
+                  )}
+                  <span className="line-clamp-2 text-xs font-medium">{c.name}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <NamePlaylistDialog

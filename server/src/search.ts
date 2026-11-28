@@ -2,7 +2,7 @@ import { Innertube } from "youtubei.js";
 import { config } from "./config.js";
 import { msg, youtubeLang, type Lang } from "./i18n.js";
 import type { SearchType, Track } from "./types.js";
-import { HttpError, VIDEO_ID } from "./types.js";
+import { CHANNEL_ID, HttpError, VIDEO_ID } from "./types.js";
 import { ytdlpSearch } from "./ytdlp.js";
 
 // One session per language: YouTube Music words its own texts (genre names, artist bios) in the session's language.
@@ -18,6 +18,11 @@ function yt(hl: string): Promise<Innertube> {
     clients.set(hl, client);
   }
   return client;
+}
+
+/** Drops the session for `lang`, so the next request starts a new one (new visitor data). */
+export function freshSession(lang?: Lang) {
+  clients.delete(lang ? youtubeLang(lang) : config.lang);
 }
 
 /**
@@ -58,6 +63,7 @@ export function toTrack(item: any, kind: Track["kind"]): Track | null {
   const best = Array.isArray(thumbs) ? thumbs[0]?.url : undefined;
   const isSquare = typeof best === "string" && /googleusercontent\.com|ggpht\.com/.test(best);
   const images = isSquare ? { thumb: sized(best, 120), art: sized(best, 544) } : videoThumbs(id);
+  const channelId: unknown = item.author?.id ?? item.artists?.[0]?.channel_id ?? item.authors?.[0]?.channel_id;
   return {
     id,
     title: text(item.title) || text(item.name),
@@ -66,6 +72,7 @@ export function toTrack(item: any, kind: Track["kind"]): Track | null {
     duration: item.duration?.seconds ?? 0,
     ...images,
     kind: isSquare ? kind : "video",
+    ...(typeof channelId === "string" && CHANNEL_ID.test(channelId) ? { channelId } : {}),
   };
 }
 
@@ -243,6 +250,8 @@ export async function radio(id: string): Promise<Track[]> {
 export interface VideoDetails {
   description: string;
   channel: string;
+  /** The channel's id ("UC…"), or "" when YouTube doesn't say. */
+  channelId: string;
   /** Null when YouTube doesn't say. */
   views: number | null;
 }
@@ -261,6 +270,7 @@ export async function details(id: string, lang?: Lang): Promise<VideoDetails> {
       return {
         description: text(b.short_description).trim(),
         channel: text(b.author ?? b.channel?.name),
+        channelId: CHANNEL_ID.test(b.channel_id ?? "") ? b.channel_id : "",
         views: typeof b.view_count === "number" ? b.view_count : null,
       };
     } catch (e) {

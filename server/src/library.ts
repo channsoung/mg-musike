@@ -1,5 +1,5 @@
 import { msg } from "./i18n.js";
-import { HttpError, VIDEO_ID, type Library, type Playlist, type Track } from "./types.js";
+import { CHANNEL_ID, HttpError, VIDEO_ID, type FollowedChannel, type Library, type Playlist, type Track } from "./types.js";
 
 // No Node-only imports here: the Android app runs this same module, with its own storage.
 
@@ -57,6 +57,7 @@ export function sanitizeTrack(input: unknown): Track {
     thumb: url(t.thumb),
     art: url(t.art),
     kind: t.kind === "video" ? "video" : "song",
+    ...(typeof t.channelId === "string" && CHANNEL_ID.test(t.channelId) ? { channelId: t.channelId } : {}),
   };
 }
 
@@ -150,6 +151,36 @@ export async function removeFromPlaylist(pid: string, trackId: string): Promise<
   return p;
 }
 
+// Followed channels
+
+const MAX_CHANNELS = 200;
+
+/** A channel from an untrusted source, or null when it isn't a valid one. */
+export function sanitizeChannel(input: unknown): FollowedChannel | null {
+  const c = (input ?? {}) as Record<string, unknown>;
+  const id = str(c.id, 24);
+  if (!CHANNEL_ID.test(id)) return null;
+  const thumb = str(c.thumb, 500);
+  return { id, name: str(c.name, 200).trim() || id, thumb: /^https:\/\//.test(thumb) ? thumb : "" };
+}
+
+/** Follows a channel (moved to the top if already followed, with its name and avatar refreshed). */
+export async function followChannel(input: unknown): Promise<FollowedChannel[]> {
+  const channel = sanitizeChannel(input);
+  if (!channel) throw new HttpError(400, msg("invalidChannel"));
+  const lib = await load();
+  lib.channels = [channel, ...(lib.channels ?? []).filter((c) => c.id !== channel.id)].slice(0, MAX_CHANNELS);
+  await persist();
+  return lib.channels;
+}
+
+export async function unfollowChannel(id: string): Promise<FollowedChannel[]> {
+  const lib = await load();
+  lib.channels = (lib.channels ?? []).filter((c) => c.id !== id);
+  await persist();
+  return lib.channels;
+}
+
 // Backup import: a library exported from any Musike instance (web, desktop, another computer).
 
 const MAX_PLAYLISTS = 1000;
@@ -185,7 +216,11 @@ function cleanLibrary(input: unknown): Library {
     const id = str(p.id, 64);
     return [{ id: /^[\w-]{8,64}$/.test(id) ? id : randomUUID(), name, createdAt: num(p.createdAt), updatedAt: num(p.updatedAt), tracks: cleanTracks(p.tracks) }];
   });
-  return { favorites: cleanTracks(lib.favorites), playlists, history: cleanTracks(lib.history, HISTORY_LIMIT) };
+  const channels = (Array.isArray(lib.channels) ? lib.channels : [])
+    .slice(0, MAX_CHANNELS)
+    .map(sanitizeChannel)
+    .filter((c): c is FollowedChannel => !!c);
+  return { favorites: cleanTracks(lib.favorites), playlists, history: cleanTracks(lib.history, HISTORY_LIMIT), channels };
 }
 
 export interface ImportResult {
@@ -242,6 +277,8 @@ export async function importLibrary(input: unknown, mode: "merge" | "replace"): 
   }
 
   lib.history = union(lib.history, incoming.history).list.slice(0, HISTORY_LIMIT);
+  const followed = new Set((lib.channels ?? []).map((c) => c.id));
+  lib.channels = [...(lib.channels ?? []), ...(incoming.channels ?? []).filter((c) => !followed.has(c.id))].slice(0, MAX_CHANNELS);
   await persist();
   return result;
 }

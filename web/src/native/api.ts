@@ -13,6 +13,7 @@ import {
   searchAlbums,
 } from "../../../server/src/browse";
 import { msg, tr, type MsgKey } from "../../../server/src/i18n";
+import { channelFeed } from "../../../server/src/channels";
 import * as library from "../../../server/src/library";
 import { lyricsFor } from "../../../server/src/lyrics";
 import { details, findVideoFor, radio, search, suggestions } from "../../../server/src/search";
@@ -97,6 +98,9 @@ export const api: MusikeApi = {
       if (!VIDEO_ID.test(id)) throw fail(400, "invalidVideoId");
       return details(id, getLang());
     }, signal),
+  channelFeed: (id, signal) => call(() => channelFeed(id, getLang()), signal),
+  followChannel: (c) => call(async () => ({ channels: await library.followChannel(c) })),
+  unfollowChannel: (id) => call(async () => ({ channels: await library.unfollowChannel(id) })),
   prepare: (id, signal) =>
     call(async () => {
       if (!VIDEO_ID.test(id)) throw fail(400, "invalidVideoId");

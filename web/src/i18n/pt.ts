@@ -62,6 +62,26 @@ export const pt: Messages = {
     yourFavorites: "Suas favoritas",
   },
 
+  channels: {
+    title: "Canais",
+    follow: "Seguir",
+    following: "Seguindo",
+    followChannel: "Seguir canal",
+    unfollowChannel: "Deixar de seguir canal",
+    goToChannel: "Ir para o canal",
+    followed: (name) => `Seguindo ${name}`,
+    unfollowed: (name) => `Deixou de seguir ${name}`,
+    fromYourChannels: "Dos canais que você segue",
+    newCount: (n) => (n === 1 ? "1 novo" : `${n} novos`),
+    latest: "Vídeos recentes",
+    label: "Canal",
+    playAll: (name) => `Tocar os mais recentes de ${name}`,
+    failed: "Não foi possível carregar este canal",
+    noVideos: "Este canal ainda não tem vídeos para tocar.",
+    notFound: "Não foi possível encontrar o canal deste vídeo",
+    sub: (n) => count(n, "canal", "canais"),
+  },
+
   downloads: {
     title: "Downloads",
     label: "Neste celular",

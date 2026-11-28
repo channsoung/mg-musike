@@ -16,6 +16,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.drawable.Icon;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
+import android.net.Uri;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
@@ -365,7 +366,18 @@ public class PlaybackService extends Service {
         ).start();
     }
 
+    /** The web view's address for a file in the app's storage (Capacitor's convertFileSrc). */
+    private static final String LOCAL_FILE = "/_capacitor_file_";
+
     private static Bitmap download(String url) {
+        // A downloaded track's cover is already on the phone (and there may be no connection): read it from disk.
+        int local = url.indexOf(LOCAL_FILE);
+        if (local >= 0) {
+            String path = Uri.decode(url.substring(local + LOCAL_FILE.length()));
+            Bitmap bitmap = BitmapFactory.decodeFile(path);
+            if (bitmap == null) Log.w(TAG, "Could not read the saved cover art at " + path);
+            return bitmap != null ? fitForNotification(bitmap) : null;
+        }
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
@@ -373,13 +385,7 @@ public class PlaybackService extends Service {
             connection.setReadTimeout(10_000);
             try (InputStream in = connection.getInputStream()) {
                 Bitmap bitmap = BitmapFactory.decodeStream(in);
-                if (bitmap == null) return null;
-                // Large bitmaps can exceed what the system accepts for a notification.
-                int max = 512;
-                int side = Math.max(bitmap.getWidth(), bitmap.getHeight());
-                if (side <= max) return bitmap;
-                float scale = (float) max / side;
-                return Bitmap.createScaledBitmap(bitmap, Math.round(bitmap.getWidth() * scale), Math.round(bitmap.getHeight() * scale), true);
+                return bitmap != null ? fitForNotification(bitmap) : null;
             }
         } catch (Exception e) {
             Log.w(TAG, "Could not load the cover art", e);
@@ -387,5 +393,14 @@ public class PlaybackService extends Service {
         } finally {
             if (connection != null) connection.disconnect();
         }
+    }
+
+    /** Large bitmaps can exceed what the system accepts for a notification. */
+    private static Bitmap fitForNotification(Bitmap bitmap) {
+        int max = 512;
+        int side = Math.max(bitmap.getWidth(), bitmap.getHeight());
+        if (side <= max) return bitmap;
+        float scale = (float) max / side;
+        return Bitmap.createScaledBitmap(bitmap, Math.round(bitmap.getWidth() * scale), Math.round(bitmap.getHeight() * scale), true);
     }
 }
