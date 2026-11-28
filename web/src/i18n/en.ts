@@ -192,6 +192,7 @@ export const en = {
     video: "Video",
     watchClip: "Watch the music video",
     pictureFailed: "Couldn't load the picture",
+    watchVideo: "Watch video",
     fullScreen: "Full screen",
     exitFullScreen: "Exit full screen",
     pictureQuality: (h: number) => `Video quality: ${h}p (tap to change)`,

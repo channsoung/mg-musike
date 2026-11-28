@@ -3,6 +3,7 @@ import {
   InfoIcon,
   MagnifyingGlassIcon,
   MicrophoneStageIcon,
+  PlayIcon,
   QueueIcon,
   RadioIcon,
   VideoCameraSlashIcon,
@@ -14,7 +15,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { useT } from "../i18n";
 import { cn } from "../lib/format";
-import { pictureSource } from "../lib/api";
+import { nativeVideo, pictureSource } from "../lib/api";
 import { linksOf } from "../lib/links";
 import { usePicture } from "../stores/picture";
 import { SyncedVideo } from "./SyncedVideo";
@@ -32,6 +33,41 @@ import { LyricsView } from "./Lyrics";
 import { QueueList } from "./Queue";
 import { SLOT, VideoSlot } from "./Video";
 
+/**
+ * "Show video" on the iPhone: the video's thumbnail with a Watch button. The audio pauses while the video plays full
+ * screen and carries on from wherever it was closed.
+ */
+function WatchVideo({ track }: { track: Track }) {
+  const t = useT();
+  const watch = () => {
+    if (!nativeVideo) return;
+    const player = usePlayer.getState();
+    const wasPlaying = player.status === "playing" || player.status === "loading";
+    if (wasPlaying) player.toggle();
+    nativeVideo(track, player.position, (position, failed) => {
+      const now = usePlayer.getState();
+      if (failed) toast(t.player.pictureFailed, "error");
+      else if (position > 0) now.seek(position);
+      if (wasPlaying && usePlayer.getState().status !== "playing") usePlayer.getState().toggle();
+    });
+  };
+  return (
+    <button
+      type="button"
+      onClick={watch}
+      aria-label={t.player.watchVideo}
+      className="group relative block aspect-video w-full overflow-hidden rounded-[16px] bg-black"
+    >
+      <Artwork src={track.art} fallback={track.thumb} className="size-full opacity-80 transition-opacity group-hover:opacity-100" iconSize={40} />
+      <span className="absolute inset-0 grid place-items-center">
+        <span className="flex items-center gap-2 rounded-full bg-black/65 py-2.5 pr-5 pl-4 text-sm font-semibold text-white backdrop-blur-md">
+          <PlayIcon size={20} weight="fill" /> {t.player.watchVideo}
+        </span>
+      </span>
+    </button>
+  );
+}
+
 /** Artwork or the live video, with a soft ambient glow from the cover behind it. */
 function Stage({ track, slot, className }: { track: Track; slot: number; className?: string }) {
   const t = useT();
@@ -45,6 +81,8 @@ function Stage({ track, slot, className }: { track: Track; slot: number; classNa
   // Android: "Show video" lays a YouTube video's picture over its sound. Songs keep their cover (their video, when
   // they have one, is a different recording that wouldn't line up with the song).
   if (pictureSource && showPicture && track.kind === "video") return <SyncedVideo track={track} />;
+  // iPhone: the video opens full screen in Apple's own player.
+  if (nativeVideo && showPicture && track.kind === "video") return <WatchVideo track={track} />;
   if (showsVideo) {
     const portrait = aspect < 1;
     return (

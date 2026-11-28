@@ -29,6 +29,38 @@ final class MusikeYouTube: NSObject, WKScriptMessageHandler {
         self.webView = webView
     }
 
+    // MARK: - The video, for "Show video" (MusikeVideo.swift)
+
+    /// HLS links (picture and sound together) that came with each audio lookup, so the video of the track that's
+    /// playing opens at once. They stay good for a few hours.
+    private static var hlsLinks: [String: (url: String, at: Date)] = [:]
+    private static let hlsLock = NSLock()
+
+    private static func rememberHLS(_ url: String, for videoId: String) {
+        hlsLock.lock()
+        defer { hlsLock.unlock() }
+        hlsLinks[videoId] = (url, Date())
+        if hlsLinks.count > 40 { hlsLinks.removeAll() }
+    }
+
+    private static func knownHLS(for videoId: String) -> String? {
+        hlsLock.lock()
+        defer { hlsLock.unlock() }
+        guard let entry = hlsLinks[videoId], Date().timeIntervalSince(entry.at) < 3 * 3600 else { return nil }
+        return entry.url
+    }
+
+    /// A video's HLS link: the one its audio lookup brought, or a fresh lookup.
+    func hlsURL(videoId: String, lang: String, region: String, done: @escaping (String?) -> Void) {
+        if let known = Self.knownHLS(for: videoId) {
+            done(known)
+            return
+        }
+        resolve(videoId: videoId, lang: lang, region: region) { _ in
+            done(Self.knownHLS(for: videoId))
+        }
+    }
+
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "musikeResolve",
               let body = message.body as? [String: Any],
@@ -86,6 +118,9 @@ final class MusikeYouTube: NSObject, WKScriptMessageHandler {
                 return
             }
             MusikeAudio.remember(url: url, duration: Double(Self.int(details["lengthSeconds"])))
+            if let hls = (result?["streamingData"] as? [String: Any])?["hlsManifestUrl"] as? String {
+                Self.rememberHLS(hls, for: videoId)
+            }
             done([
                 "url": url,
                 "mime": best["mimeType"] as? String ?? "audio/mp4",

@@ -16,7 +16,7 @@ import {
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useT } from "../i18n";
-import { capabilities, pictureSource } from "../lib/api";
+import { capabilities, nativeVideo, pictureSource } from "../lib/api";
 import { usePicture } from "../stores/picture";
 import { cn, formatTime } from "../lib/format";
 import type { Track } from "../lib/types";
@@ -176,9 +176,10 @@ export function ModeSwitch({ className }: { className?: string }) {
       on ? "bg-surface-4 text-fg shadow-[inset_0_1px_0_var(--highlight)]" : "text-fg-2 hover:text-fg",
     );
 
-  // The Android app: Video lays the picture over the sound ("Show video"), with its own quality.
+  // The phone apps ("Show video"): on Android, Video lays the picture over the sound, with its own quality; on the
+  // iPhone it offers the video full screen in Apple's player, which picks the quality itself.
   if (!capabilities.video) {
-    if (!pictureSource) return null;
+    if (!pictureSource && !nativeVideo) return null;
     return (
       <div className={cn("flex items-center gap-2", className)}>
         <div role="radiogroup" aria-label={t.player.mode} className="flex rounded-full bg-surface-1 p-1 ring-1 ring-line">
@@ -189,7 +190,7 @@ export function ModeSwitch({ className }: { className?: string }) {
             <VideoCameraIcon size={15} /> {t.player.video}
           </button>
         </div>
-        {picture.show && (
+        {picture.show && pictureSource && (
           <button
             type="button"
             onClick={picture.cycleHeight}

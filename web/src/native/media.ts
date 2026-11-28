@@ -71,9 +71,15 @@ const androidMedia: SystemMedia = {
 };
 
 const iosMedia: SystemMedia = {
-  setTrack(track) {
+  setTrack({ id, ...track }) {
     last = { playing: last.playing, position: 0, at: Date.now() };
     iosBridge?.postMessage({ type: "track", ...track, position: 0 });
+    // A downloaded track's saved cover, read from disk by MusikePlayback.swift: the lock screen shows it offline.
+    if (id) {
+      void localArtwork(id).then((artwork) => {
+        if (artwork && artwork !== track.artwork) iosBridge?.postMessage({ type: "track", ...track, artwork, position: 0 });
+      });
+    }
   },
   setState({ playing, position, duration }) {
     if (!worthSending(playing, position)) return;

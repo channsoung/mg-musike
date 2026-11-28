@@ -116,7 +116,20 @@ final class MusikePlayback: NSObject, WKScriptMessageHandler {
     // MARK: - Artwork
 
     private func loadArtwork(_ link: String) {
-        guard link != artworkURL, let url = URL(string: link), url.scheme == "https" else { return }
+        guard link != artworkURL else { return }
+        // A downloaded track's saved cover (the web view's address for a file in the app's storage): read from disk,
+        // so the lock screen shows it with no connection.
+        if let marker = link.range(of: "/_capacitor_file_") {
+            let path = String(link[marker.upperBound...]).removingPercentEncoding ?? String(link[marker.upperBound...])
+            guard let image = UIImage(contentsOfFile: path) else { return }
+            artworkURL = link
+            artworkTask?.cancel()
+            let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+            nowPlaying[MPMediaItemPropertyArtwork] = artwork
+            publish()
+            return
+        }
+        guard let url = URL(string: link), url.scheme == "https" else { return }
         artworkURL = link
         if let cached = artworks[link] {
             nowPlaying[MPMediaItemPropertyArtwork] = cached

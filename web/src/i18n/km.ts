@@ -189,6 +189,7 @@ export const km: Messages = {
     video: "វីដេអូ",
     watchClip: "មើលវីដេអូចម្រៀង",
     pictureFailed: "មិនអាចផ្ទុករូបភាពបានទេ",
+    watchVideo: "មើលវីដេអូ",
     fullScreen: "ពេញអេក្រង់",
     exitFullScreen: "ចេញពីពេញអេក្រង់",
     pictureQuality: (h) => `គុណភាពវីដេអូ៖ ${h}p (ចុចដើម្បីប្ដូរ)`,

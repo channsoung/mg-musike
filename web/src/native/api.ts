@@ -25,6 +25,7 @@ import { ApiError, type MusikeApi, type SystemInfo } from "../lib/apiTypes";
 import "./android";
 import { localLyrics, localSource, nativeDownloader } from "./downloads";
 import { media } from "./media";
+import { openNativeVideo } from "./video";
 import { nativeStorage } from "./storage";
 import { forgetUrl, resolveAudio, resolveVideo } from "./streams";
 
@@ -142,8 +143,8 @@ export const api: MusikeApi = {
  */
 export const streamSource = async (id: string): Promise<string> => (await localSource(id)) ?? (await resolveAudio(id)).url;
 
-/** Android saves tracks for offline playback (native/downloads.ts); iOS has no native downloader yet. */
-export const downloader = Capacitor.getPlatform() === "android" ? nativeDownloader : null;
+/** Tracks saved for offline playback (native/downloads.ts), by MusikeDownloadPlugin on Android and on the iPhone. */
+export const downloader = nativeDownloader;
 
 export async function explainStreamError(url: string): Promise<{ message: string }> {
   forgetUrl(url);
@@ -161,4 +162,9 @@ export const systemMedia = media;
 export const capabilities = { video: false, engineSettings: false, retryOnError: true };
 
 /** "Show video": the picture-only stream, laid over the sound by components/SyncedVideo.tsx. */
-export const pictureSource = (id: string, height: 360 | 480 | 720): Promise<string> => resolveVideo(id, height);
+// Only Android: the iPhone's web view can't play YouTube's streams (see native/video.ts for what it does instead).
+export const pictureSource =
+  Capacitor.getPlatform() === "android" ? (id: string, height: 360 | 480 | 720): Promise<string> => resolveVideo(id, height) : null;
+
+/** "Show video" on the iPhone: full screen in Apple's own player (native/video.ts). Android uses pictureSource. */
+export const nativeVideo = Capacitor.getPlatform() === "ios" ? openNativeVideo : null;

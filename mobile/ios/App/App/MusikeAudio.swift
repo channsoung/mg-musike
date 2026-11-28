@@ -66,11 +66,16 @@ final class MusikeAudio: NSObject, WKScriptMessageHandler {
             emit("error", ["message": "No stream"])
             return
         }
-        let asset = AVURLAsset(url: url, options: [
-            "AVURLAssetHTTPHeaderFieldsKey": [
-                "User-Agent": "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)",
-            ],
-        ])
+        // A downloaded track plays from its file (web/src/native/downloads.ts). Reading its exact length is cheap on
+        // disk, and it stands in for the length YouTube would have reported.
+        let options: [String: Any] = url.isFileURL
+            ? [AVURLAssetPreferPreciseDurationAndTimingKey: true]
+            : [
+                "AVURLAssetHTTPHeaderFieldsKey": [
+                    "User-Agent": "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)",
+                ],
+            ]
+        let asset = AVURLAsset(url: url, options: options)
         let newItem = AVPlayerItem(asset: asset)
         knownDuration = Self.knownDurations[link]
         // Keep a visible amount ahead of the playhead, so the buffered part of the progress bar means something.

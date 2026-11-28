@@ -136,3 +136,6 @@ export async function explainStreamError(url: string): Promise<{ message: string
  * desktop apps have real video playback instead (capabilities.video), so they have none.
  */
 export const pictureSource: ((id: string, height: 360 | 480 | 720) => Promise<string>) | null = null;
+
+/** The iPhone app's full-screen video player (native/video.ts); none here. */
+export const nativeVideo: ((track: Track, at: number, closed: (position: number, failed: boolean) => void) => void) | null = null;

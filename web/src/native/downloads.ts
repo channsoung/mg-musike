@@ -93,7 +93,11 @@ async function entryOf(s: Stored): Promise<DownloadEntry> {
 export async function localSource(id: string): Promise<string | null> {
   await loaded;
   const s = index[id];
-  return s ? srcOf(s.file) : null;
+  if (!s) return null;
+  // The iPhone plays through its native player (lib/audio.ts), which wants the file itself, not the web view's
+  // address for it; Android's player is the web view's own <audio>.
+  if (Capacitor.getPlatform() === "ios") return (await Filesystem.getUri({ path: s.file, ...data })).uri;
+  return srcOf(s.file);
 }
 
 /** The saved cover of a downloaded track, as a web view address; null when there is none. */
