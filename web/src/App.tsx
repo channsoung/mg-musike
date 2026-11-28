@@ -20,6 +20,7 @@ import { legacyRedirect, NOW_PLAYING_HASH, paths } from "./lib/routes";
 import { usePlayer } from "./player/player";
 import { useLibrary } from "./stores/library";
 import { useDownloads } from "./stores/downloads";
+import { useSync } from "./stores/sync";
 import { openSettings, useSystem } from "./stores/system";
 import { toast, useUi } from "./stores/ui";
 import Album from "./views/Album";
@@ -51,7 +52,8 @@ export default function App() {
   useShortcuts();
 
   useEffect(() => {
-    void loadLibrary();
+    // The library first, then sync it with the account (when signed in) against what's on this device.
+    void loadLibrary().then(() => useSync.getState().init());
     void useDownloads.getState().load();
   }, [loadLibrary]);
 
