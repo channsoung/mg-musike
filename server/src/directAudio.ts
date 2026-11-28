@@ -22,6 +22,11 @@ export interface DirectAudio {
   duration: number;
   /** When the URL stops working (ms). */
   expiresAt: number;
+  /**
+   * What to play when it isn't `url` itself: on the iPhone, the HLS stream's audio-only track (AVPlayer won't play an
+   * ordinary YouTube video's plain audio file). `url` stays the file to download.
+   */
+  play?: string;
 }
 
 export const validClients = (v: unknown): string[] | null =>

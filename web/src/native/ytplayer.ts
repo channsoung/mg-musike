@@ -6,6 +6,8 @@ import { Capacitor } from "@capacitor/core";
  */
 interface ResolveResult {
   url: string;
+  /** The HLS audio-only track the native player plays (`url` is the plain file, for downloads). */
+  play?: string;
   mime: string;
   title: string;
   duration: number;

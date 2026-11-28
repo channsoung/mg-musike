@@ -117,17 +117,61 @@ final class MusikeYouTube: NSObject, WKScriptMessageHandler {
                 done(["error": "No audio format available for this video.", "code": "no_audio"])
                 return
             }
-            MusikeAudio.remember(url: url, duration: Double(Self.int(details["lengthSeconds"])))
-            if let hls = (result?["streamingData"] as? [String: Any])?["hlsManifestUrl"] as? String {
-                Self.rememberHLS(hls, for: videoId)
-            }
-            done([
+            let length = Double(Self.int(details["lengthSeconds"]))
+            MusikeAudio.remember(url: url, duration: length)
+            var payload: [String: Any] = [
                 "url": url,
                 "mime": best["mimeType"] as? String ?? "audio/mp4",
                 "title": details["title"] as? String ?? "",
                 "duration": Self.int(details["lengthSeconds"]),
-            ])
+            ]
+            // What the player plays: the HLS stream's audio-only track, as YouTube's own app does. AVPlayer plays it
+            // for every video, while the plain audio file above (kept for downloads, which just copy it to disk)
+            // plays for songs but not for ordinary YouTube videos such as news.
+            guard let hls = (result?["streamingData"] as? [String: Any])?["hlsManifestUrl"] as? String,
+                  let master = URL(string: hls)
+            else {
+                done(payload)
+                return
+            }
+            Self.rememberHLS(hls, for: videoId)
+            Self.audioTrack(of: master) { audio in
+                if let audio {
+                    payload["play"] = audio
+                    MusikeAudio.remember(url: audio, duration: length)
+                }
+                done(payload)
+            }
         }
+    }
+
+    /// The audio-only track of an HLS stream: YouTube lists a small one (group 233) and a full-quality one (234,
+    /// AAC at about 128 kbps); the full one when it's there. Nil when the playlist can't be read in time.
+    private static func audioTrack(of master: URL, done: @escaping (String?) -> Void) {
+        var request = URLRequest(url: master, timeoutInterval: 8)
+        request.setValue(MusikeYouTube.userAgent, forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            guard let data, let text = String(data: data, encoding: .utf8) else {
+                done(nil)
+                return
+            }
+            let tracks = text.split(whereSeparator: \.isNewline)
+                .map(String.init)
+                .filter { $0.hasPrefix("#EXT-X-MEDIA") && $0.contains("TYPE=AUDIO") }
+                .compactMap { line -> (group: String, uri: String)? in
+                    guard let uri = MusikeYouTube.attribute("URI", in: line) else { return nil }
+                    return (MusikeYouTube.attribute("GROUP-ID", in: line) ?? "", uri)
+                }
+            done((tracks.first { $0.group == "234" } ?? tracks.last)?.uri)
+        }.resume()
+    }
+
+    /// `NAME="value"` in an HLS tag line.
+    private static func attribute(_ name: String, in line: String) -> String? {
+        guard let start = line.range(of: "\(name)=\"") else { return nil }
+        let rest = line[start.upperBound...]
+        guard let end = rest.firstIndex(of: "\"") else { return nil }
+        return String(rest[..<end])
     }
 
     private func playerBody(

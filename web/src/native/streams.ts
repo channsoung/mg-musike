@@ -62,6 +62,7 @@ async function resolveOnIos(id: string): Promise<DirectAudio | null> {
     const expire = Number(new URL(r.url).searchParams.get("expire")) * 1000;
     return {
       url: r.url,
+      play: r.play || undefined,
       mime: r.mime || "audio/mp4",
       title: r.title,
       duration: r.duration,
@@ -103,7 +104,7 @@ export function resolveAudio(id: string): Promise<DirectAudio> {
 
 /** Forgets the stream behind a URL that stopped working, so the next try resolves a fresh one. */
 export function forgetUrl(url: string) {
-  for (const [id, r] of cache) if (r.url === url) cache.delete(id);
+  for (const [id, r] of cache) if (r.url === url || r.play === url) cache.delete(id);
 }
 
 const videoCache = new Map<string, DirectAudio>();

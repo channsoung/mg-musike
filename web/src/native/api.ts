@@ -141,7 +141,12 @@ export const api: MusikeApi = {
  * On the phone, the media element plays YouTube's stream directly: resolved here, no proxy needed. A downloaded track
  * plays from its file instead, with or without a connection.
  */
-export const streamSource = async (id: string): Promise<string> => (await localSource(id)) ?? (await resolveAudio(id)).url;
+export const streamSource = async (id: string): Promise<string> => {
+  const local = await localSource(id);
+  if (local) return local;
+  const stream = await resolveAudio(id);
+  return stream.play ?? stream.url;
+};
 
 /** Tracks saved for offline playback (native/downloads.ts), by MusikeDownloadPlugin on Android and on the iPhone. */
 export const downloader = nativeDownloader;
