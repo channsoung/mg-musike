@@ -1,0 +1,205 @@
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
+import { lyricsFor, type Lyrics } from "../../../server/src/lyrics";
+import { getLang } from "../i18n";
+import type { DownloadEntry, DownloadProgress, Downloader } from "../lib/apiTypes";
+import type { Track } from "../lib/types";
+import { forgetUrl, resolveAudio } from "./streams";
+
+/**
+ * Offline downloads on Android. The native side (MusikeDownloadPlugin.java) writes the files into the app's private
+ * storage; this module decides what to save and keeps the index, downloads.json, next to the library:
+ *
+ *   downloads/<id>.m4a (or .webm)   the audio exactly as YouTube serves it, not re-encoded
+ *   downloads/<id>.jpg              the cover
+ *   downloads.json                  { [id]: { track, file, art?, size, at, lyrics } }
+ *
+ * A downloaded track plays from its file (see streamSource in native/api.ts) and keeps its lyrics, so both work with
+ * no connection.
+ */
+
+interface DownloadPlugin {
+  download(options: { id: string; url: string; path: string; ranged?: boolean }): Promise<{ size: number }>;
+  cancel(options: { id: string }): Promise<void>;
+  addListener(
+    event: "progress",
+    fn: (e: { id: string; done: number; total: number }) => void,
+  ): Promise<PluginListenerHandle>;
+}
+
+const Native = registerPlugin<DownloadPlugin>("MusikeDownload");
+
+interface Stored {
+  track: Track;
+  file: string;
+  art?: string;
+  size: number;
+  at: number;
+  lyrics: Lyrics | null;
+}
+
+const INDEX = "downloads.json";
+const INDEX_TMP = "downloads.tmp.json";
+const DIR = "downloads";
+const data = { directory: Directory.Data } as const;
+
+let index: Record<string, Stored> = {};
+/** File URLs the web view can load, by path. */
+const srcs = new Map<string, string>();
+
+async function srcOf(path: string): Promise<string> {
+  let src = srcs.get(path);
+  if (!src) {
+    const { uri } = await Filesystem.getUri({ path, ...data });
+    src = Capacitor.convertFileSrc(uri);
+    srcs.set(path, src);
+  }
+  return src;
+}
+
+async function readIndex(name: string): Promise<Record<string, Stored> | null> {
+  try {
+    const { data: text } = await Filesystem.readFile({ path: name, ...data, encoding: Encoding.UTF8 });
+    const parsed = JSON.parse(typeof text === "string" ? text : await text.text()) as Record<string, Stored>;
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+const loaded: Promise<void> = (async () => {
+  index = (await readIndex(INDEX)) ?? (await readIndex(INDEX_TMP)) ?? {};
+})();
+
+/** Written to a temp file first, then swapped in, like the library. */
+let writing = Promise.resolve();
+function saveIndex(): Promise<void> {
+  const json = JSON.stringify(index);
+  writing = writing
+    .catch(() => {})
+    .then(async () => {
+      await Filesystem.writeFile({ path: INDEX_TMP, data: json, ...data, encoding: Encoding.UTF8 });
+      await Filesystem.deleteFile({ path: INDEX, ...data }).catch(() => {});
+      await Filesystem.rename({ from: INDEX_TMP, to: INDEX, directory: Directory.Data, toDirectory: Directory.Data });
+    });
+  return writing;
+}
+
+async function entryOf(s: Stored): Promise<DownloadEntry> {
+  return { track: s.track, size: s.size, at: s.at, artSrc: s.art ? await srcOf(s.art) : undefined };
+}
+
+/** The local file to play for a track, or null when it isn't downloaded. */
+export async function localSource(id: string): Promise<string | null> {
+  await loaded;
+  const s = index[id];
+  return s ? srcOf(s.file) : null;
+}
+
+/** The saved lyrics of a downloaded track; undefined when it isn't downloaded. */
+export async function localLyrics(id: string): Promise<Lyrics | null | undefined> {
+  await loaded;
+  return index[id] ? index[id].lyrics : undefined;
+}
+
+// Progress events from the native side, routed to whoever started that download.
+const listeners = new Map<string, (p: DownloadProgress) => void>();
+let subscribed: Promise<unknown> | null = null;
+function subscribe() {
+  subscribed ??= Native.addListener("progress", (e) => listeners.get(e.id)?.({ done: e.done, total: e.total }));
+  return subscribed;
+}
+
+const cancelled = new Set<string>();
+
+async function fetchAudio(track: Track, onProgress: (p: DownloadProgress) => void): Promise<{ path: string; size: number }> {
+  await subscribe();
+  listeners.set(track.id, onProgress);
+  try {
+    // A link can expire or be refused partway through; a fresh one resumes from the bytes already saved.
+    for (let attempt = 0; ; attempt++) {
+      const stream = await resolveAudio(track.id);
+      const path = `${DIR}/${track.id}.${stream.mime === "audio/webm" ? "webm" : "m4a"}`;
+      try {
+        const { size } = await Native.download({ id: track.id, url: stream.url, path, ranged: true });
+        return { path, size };
+      } catch (e) {
+        const code = (e as { code?: string }).code ?? "";
+        if (cancelled.has(track.id) || code === "CANCELLED") throw new DOMException("Cancelled", "AbortError");
+        if (attempt >= 2 || !code.startsWith("HTTP_4")) throw e;
+        forgetUrl(stream.url);
+      }
+    }
+  } finally {
+    listeners.delete(track.id);
+  }
+}
+
+async function fetchArt(track: Track): Promise<{ path: string; size: number } | null> {
+  const url = track.art || track.thumb;
+  if (!url) return null;
+  const path = `${DIR}/${track.id}.jpg`;
+  try {
+    const { size } = await Native.download({ id: `${track.id}:art`, url, path });
+    return { path, size };
+  } catch {
+    return null;
+  }
+}
+
+async function removeFiles(s: Stored) {
+  for (const path of [s.file, s.art]) {
+    if (path) await Filesystem.deleteFile({ path, ...data }).catch(() => {});
+  }
+}
+
+export const nativeDownloader: Downloader = {
+  async list() {
+    await loaded;
+    const entries = await Promise.all(Object.values(index).map(entryOf));
+    return entries.sort((a, b) => b.at - a.at);
+  },
+
+  async download(track, onProgress) {
+    await loaded;
+    cancelled.delete(track.id);
+    const existing = index[track.id];
+    if (existing) return entryOf(existing);
+    const audio = await fetchAudio(track, onProgress);
+    if (cancelled.has(track.id)) {
+      await Filesystem.deleteFile({ path: audio.path, ...data }).catch(() => {});
+      throw new DOMException("Cancelled", "AbortError");
+    }
+    const [art, lyrics] = await Promise.all([
+      fetchArt(track),
+      lyricsFor({ id: track.id, title: track.title, artist: track.artist, album: track.album, duration: track.duration }, getLang()).catch(
+        () => null,
+      ),
+    ]);
+    const stored: Stored = {
+      track,
+      file: audio.path,
+      art: art?.path,
+      size: audio.size + (art?.size ?? 0),
+      at: Date.now(),
+      lyrics,
+    };
+    index[track.id] = stored;
+    await saveIndex();
+    return entryOf(stored);
+  },
+
+  cancel(id) {
+    cancelled.add(id);
+    void Native.cancel({ id });
+  },
+
+  async remove(id) {
+    await loaded;
+    const s = index[id];
+    if (!s) return;
+    delete index[id];
+    await saveIndex();
+    await removeFiles(s);
+  },
+};

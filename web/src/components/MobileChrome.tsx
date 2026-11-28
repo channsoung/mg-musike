@@ -5,6 +5,7 @@ import { useT } from "../i18n";
 import { NOW_PLAYING_HASH, paths } from "../lib/routes";
 import { selectCurrent, usePlayer, useStatusText } from "../player/player";
 import { Artwork } from "./Artwork";
+import { Marquee } from "./Marquee";
 import { PlayPauseIcon } from "./Controls";
 
 const tabs = [
@@ -77,7 +78,7 @@ export function MiniPlayer() {
           >
             <Artwork src={track.thumb} className="size-11 rounded-[10px]" />
             <span className="min-w-0">
-              <span className="block truncate text-sm font-medium">{track.title}</span>
+              <Marquee text={track.title} className="text-sm font-medium" />
               <span className={cn("block truncate text-xs", status === "error" ? "text-danger" : "text-fg-2")}>
                 {statusText ?? track.artist}
               </span>

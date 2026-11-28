@@ -7,6 +7,7 @@ import { selectCurrent, usePlayer } from "../player/player";
 import { useLibrary } from "../stores/library";
 import { useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
+import { Marquee } from "./Marquee";
 import { Equalizer } from "./Brand";
 
 export function Check({ on }: { on: boolean }) {
@@ -189,7 +190,7 @@ export function SelectableRow({
       </button>
 
       <button type="button" onClick={onToggle} className={cn("min-w-0 flex-1 text-left", !selected && "opacity-60")}>
-        <span className={cn("block truncate text-[15px] leading-tight font-medium", isCurrent && "text-accent-text")}>{track.title}</span>
+        <Marquee text={track.title} className={cn("text-[15px] leading-tight font-medium", isCurrent && "text-accent-text")} />
         <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-fg-2">
           {track.kind === "video" && <VideoCameraIcon size={13} className="shrink-0 text-fg-3" aria-label={t.common.video} />}
           <span className="truncate">

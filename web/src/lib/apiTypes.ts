@@ -1,4 +1,4 @@
-import type { AlbumCard, AlbumPage, ArtistPage, Genre, GenreArtist, GenrePage, Library, Playlist, SearchType, Track } from "./types";
+import type { AlbumCard, AlbumPage, ArtistPage, Genre, GenreArtist, GenrePage, Library, Lyrics, Playlist, SearchType, Track, VideoDetails } from "./types";
 
 /**
  * What the app needs from a backend. The web app and the desktop app talk to the Musike server over HTTP
@@ -77,6 +77,10 @@ export interface MusikeApi {
   searchAlbums(q: string, signal?: AbortSignal): Promise<AlbumCard[]>;
   /** The music video matching a song, or null when YouTube has none. */
   videoFor(t: Track): Promise<Track | null>;
+  /** The track's lyrics, synced where a source has them; null when none has any. */
+  lyrics(t: Track, signal?: AbortSignal): Promise<Lyrics | null>;
+  /** The video's description, channel and view count. */
+  details(id: string, signal?: AbortSignal): Promise<VideoDetails>;
   prepare(id: string, signal?: AbortSignal): Promise<Prepared>;
 
   library(): Promise<Library>;
@@ -93,4 +97,29 @@ export interface MusikeApi {
 
   system(): Promise<SystemInfo>;
   updateYtdlp(channel: Channel): Promise<SystemJob>;
+}
+
+/** A track saved on the device for offline playback. */
+export interface DownloadEntry {
+  track: Track;
+  /** Bytes on disk (audio and artwork). */
+  size: number;
+  /** When it finished downloading (ms since 1970). */
+  at: number;
+  /** The saved cover, playable/showable by the web view; absent when it couldn't be saved. */
+  artSrc?: string;
+}
+
+export interface DownloadProgress {
+  /** Bytes so far and in all; total is -1 while unknown. */
+  done: number;
+  total: number;
+}
+
+/** Offline downloads, where the platform has them (the Android app). */
+export interface Downloader {
+  list(): Promise<DownloadEntry[]>;
+  download(track: Track, onProgress: (p: DownloadProgress) => void): Promise<DownloadEntry>;
+  cancel(id: string): void;
+  remove(id: string): Promise<void>;
 }

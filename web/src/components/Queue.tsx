@@ -3,6 +3,7 @@ import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
 import { usePlayer } from "../player/player";
 import { Artwork } from "./Artwork";
+import { Marquee } from "./Marquee";
 import { Equalizer } from "./Brand";
 
 export function QueueList({ compact = false }: { compact?: boolean }) {
@@ -38,7 +39,7 @@ export function QueueList({ compact = false }: { compact?: boolean }) {
         <button type="button" onClick={() => jumpTo(i)} className="absolute inset-0 rounded-xl" aria-label={t.common.playX(track.title)} />
         <Artwork src={track.thumb} className="pointer-events-none size-10 rounded-[8px]" />
         <div className="pointer-events-none min-w-0 flex-1">
-          <p className={cn("truncate text-sm font-medium", isCurrent ? "text-accent-text" : "text-fg")}>{track.title}</p>
+          <Marquee text={track.title} active={isCurrent} className={cn("text-sm font-medium", isCurrent ? "text-accent-text" : "text-fg")} />
           <p className="truncate text-xs text-fg-2">{track.artist}</p>
         </div>
         {isCurrent ? (

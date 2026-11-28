@@ -67,6 +67,28 @@ export const en = {
     yourFavorites: "Your favorites",
   },
 
+  downloads: {
+    title: "Downloads",
+    label: "On this phone",
+    download: "Download",
+    downloadAll: "Download all",
+    downloaded: "Downloaded",
+    allDownloaded: "All downloaded",
+    downloading: (percent: number | null) => (percent === null ? "Downloading…" : `Downloading ${percent}%`),
+    queuedShort: "Waiting to download",
+    cancel: "Cancel download",
+    remove: "Remove download",
+    removeAll: "Remove all downloads",
+    removeAllTitle: "Remove all downloads?",
+    removeAllBody: (n: number, size: string) =>
+      `${count(n, "track", "tracks")} (${size}) will be deleted from this phone. Your playlists and favorites stay.`,
+    failed: (title: string) => `Couldn't download "${title}"`,
+    queued: (n: number) => `Downloading ${count(n, "track", "tracks")}`,
+    sub: (n: number, size: string) => `${count(n, "track", "tracks")} · ${size}`,
+    empty: "Nothing downloaded yet",
+    emptyBody: "Download songs, albums or playlists from their menus to play them with no connection.",
+  },
+
   library: {
     backup: "Library backup (export or import)",
     newShort: "New",
@@ -181,6 +203,19 @@ export const en = {
     closePanel: "Close panel",
     backToPlayer: "Back to the player",
     showQueue: "Show queue",
+    tabLyrics: "Lyrics",
+    showLyrics: "Show lyrics",
+    noLyrics: "No lyrics found",
+    noLyricsBody: "None of the lyrics sources has this track yet.",
+    lyricsFailed: "Couldn't load the lyrics",
+    notSynced: "These lyrics aren't time-synced.",
+    lyricsFrom: (source: string) => `Lyrics from ${source}`,
+    seekToLine: (line: string) => `Play from "${line}"`,
+    description: "Description",
+    showDescription: "Show description",
+    descriptionFailed: "Couldn't load the description.",
+    noDescription: "This video has no description.",
+    views: (n: number) => `${n.toLocaleString("en")} views`,
   },
 
   queue: {

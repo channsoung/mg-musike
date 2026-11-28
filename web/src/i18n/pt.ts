@@ -62,6 +62,28 @@ export const pt: Messages = {
     yourFavorites: "Suas favoritas",
   },
 
+  downloads: {
+    title: "Downloads",
+    label: "Neste celular",
+    download: "Baixar",
+    downloadAll: "Baixar tudo",
+    downloaded: "Baixada",
+    allDownloaded: "Tudo baixado",
+    downloading: (percent) => (percent === null ? "Baixando…" : `Baixando ${percent}%`),
+    queuedShort: "Aguardando download",
+    cancel: "Cancelar download",
+    remove: "Remover download",
+    removeAll: "Remover todos os downloads",
+    removeAllTitle: "Remover todos os downloads?",
+    removeAllBody: (n, size) =>
+      `${count(n, "faixa", "faixas")} (${size}) serão apagadas deste celular. Suas playlists e favoritas continuam.`,
+    failed: (title) => `Não foi possível baixar "${title}"`,
+    queued: (n) => `Baixando ${count(n, "faixa", "faixas")}`,
+    sub: (n, size) => `${count(n, "faixa", "faixas")} · ${size}`,
+    empty: "Nada baixado ainda",
+    emptyBody: "Baixe músicas, álbuns ou playlists pelos menus para ouvir sem conexão.",
+  },
+
   library: {
     backup: "Backup da biblioteca (exportar ou importar)",
     newShort: "Nova",
@@ -175,6 +197,19 @@ export const pt: Messages = {
     closePanel: "Fechar painel",
     backToPlayer: "Voltar ao player",
     showQueue: "Ver fila",
+    tabLyrics: "Letra",
+    showLyrics: "Ver letra",
+    noLyrics: "Letra não encontrada",
+    noLyricsBody: "Nenhuma das fontes de letras tem esta faixa ainda.",
+    lyricsFailed: "Não foi possível carregar a letra",
+    notSynced: "Esta letra não é sincronizada.",
+    lyricsFrom: (source) => `Letra de ${source}`,
+    seekToLine: (line) => `Tocar a partir de "${line}"`,
+    description: "Descrição",
+    showDescription: "Ver descrição",
+    descriptionFailed: "Não foi possível carregar a descrição.",
+    noDescription: "Este vídeo não tem descrição.",
+    views: (n) => `${n.toLocaleString("pt-BR")} visualizações`,
   },
 
   queue: {

@@ -1,6 +1,8 @@
 import {
   CaretDownIcon,
+  InfoIcon,
   MagnifyingGlassIcon,
+  MicrophoneStageIcon,
   QueueIcon,
   RadioIcon,
   VideoCameraSlashIcon,
@@ -15,8 +17,11 @@ import type { Track } from "../lib/types";
 import { selectCurrent, usePlayer, useStatusText } from "../player/player";
 import { useUi, type PanelTab } from "../stores/ui";
 import { Artwork } from "./Artwork";
+import { Marquee } from "./Marquee";
 import { FavoriteButton, ModeSwitch, Scrubber, Transport } from "./Controls";
+import { Description, DescriptionPage } from "./Description";
 import { IconButton } from "./IconButton";
+import { LyricsView } from "./Lyrics";
 import { QueueList } from "./Queue";
 import { SLOT, VideoSlot } from "./Video";
 
@@ -77,7 +82,9 @@ function TrackHeading({ track, large = false }: { track: Track; large?: boolean 
   return (
     <div className="flex items-center gap-3">
       <div className="min-w-0 flex-1">
-        <h2 className={cn("truncate font-semibold tracking-tight", large ? "text-[22px] leading-tight" : "text-lg")}>{track.title}</h2>
+        <h2 className={cn("font-semibold tracking-tight", large ? "text-[22px] leading-tight" : "text-lg")}>
+          <Marquee text={track.title} />
+        </h2>
         <p className={cn("truncate", large ? "text-base" : "text-sm", status === "error" ? "text-danger" : "text-fg-2")}>
           {statusText ?? [track.artist, track.album].filter(Boolean).join(" · ")}
         </p>
@@ -98,12 +105,14 @@ function PanelBody({ tab, slot }: { tab: PanelTab; slot: number }) {
   if (!track) {
     return <p className="px-2 py-16 text-center text-sm text-fg-2">{t.nowPlaying.playSomething}</p>;
   }
+  if (tab === "lyrics") return <LyricsView track={track} />;
   const nextUp = queue[index + 1];
   return (
     <div className="flex flex-col gap-5 px-1 pb-4">
       <Stage track={track} slot={slot} />
       <TrackHeading track={track} />
       <ModeSwitch />
+      <Description track={track} />
       <button
         type="button"
         onClick={() => void startRadio(track)}
@@ -134,6 +143,7 @@ function PanelTabs({ tab, onTab }: { tab: PanelTab; onTab: (t: PanelTab) => void
       {(
         [
           ["playing", t.nowPlaying.tabPlaying],
+          ["lyrics", t.nowPlaying.tabLyrics],
           ["queue", t.nowPlaying.tabQueue],
         ] as const
       ).map(([id, label]) => (
@@ -232,7 +242,7 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
   const track = usePlayer(selectCurrent);
   const reduce = useReducedMotion();
   const drag = useDragControls();
-  const [view, setView] = useState<"player" | "queue">("player");
+  const [view, setView] = useState<"player" | "lyrics" | "about" | "queue">("player");
   const t = useT();
 
   return createPortal(
@@ -254,7 +264,7 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
           onDragEnd={(_, info) => {
             if (info.offset.y > 120 || info.velocity.y > 700) onClose();
           }}
-          className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-bg md:hidden"
+          className="fixed inset-0 z-40 flex flex-col overflow-clip bg-bg md:hidden"
         >
           <img
             src={track.thumb}
@@ -264,25 +274,51 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
           />
           <div className="pointer-events-none absolute inset-0 bg-linear-to-b from-transparent via-bg/70 to-bg" />
 
-          <div className="overlay-top relative flex flex-1 flex-col px-5">
+          <div className="overlay-top relative flex min-h-0 flex-1 flex-col px-5">
             <div className="flex h-14 touch-none items-center justify-between" onPointerDown={(e) => drag.start(e)}>
               <IconButton label={t.common.close} onClick={onClose} className="-ml-2 text-fg">
                 <CaretDownIcon size={24} />
               </IconButton>
               <div className="mx-auto mt-0 h-1 w-10 rounded-full bg-fg-3/50" />
-              <IconButton
-                label={view === "queue" ? t.nowPlaying.backToPlayer : t.nowPlaying.showQueue}
-                active={view === "queue"}
-                onClick={() => setView(view === "queue" ? "player" : "queue")}
-                className="-mr-2"
-              >
-                <QueueIcon size={22} />
-              </IconButton>
+              <div className="-mr-2 flex items-center">
+                <IconButton
+                  label={view === "about" ? t.nowPlaying.backToPlayer : t.nowPlaying.showDescription}
+                  active={view === "about"}
+                  onClick={() => setView(view === "about" ? "player" : "about")}
+                >
+                  <InfoIcon size={22} />
+                </IconButton>
+                <IconButton
+                  label={view === "lyrics" ? t.nowPlaying.backToPlayer : t.nowPlaying.showLyrics}
+                  active={view === "lyrics"}
+                  onClick={() => setView(view === "lyrics" ? "player" : "lyrics")}
+                >
+                  <MicrophoneStageIcon size={22} />
+                </IconButton>
+                <IconButton
+                  label={view === "queue" ? t.nowPlaying.backToPlayer : t.nowPlaying.showQueue}
+                  active={view === "queue"}
+                  onClick={() => setView(view === "queue" ? "player" : "queue")}
+                >
+                  <QueueIcon size={22} />
+                </IconButton>
+              </div>
             </div>
 
             {view === "queue" ? (
               <div className="scroll-area -mx-3 flex-1 overflow-y-auto pb-6">
                 <QueueList />
+              </div>
+            ) : view === "lyrics" || view === "about" ? (
+              <div className="flex min-h-0 flex-1 flex-col pb-[calc(16px+env(safe-area-inset-bottom))]">
+                <div className="scroll-area lyrics-mask -mx-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1">
+                  {view === "lyrics" ? <LyricsView track={track} large /> : <DescriptionPage track={track} />}
+                </div>
+                <div className="flex flex-col gap-3 pt-3">
+                  <TrackHeading track={track} />
+                  <Scrubber touch />
+                  <Transport big />
+                </div>
               </div>
             ) : (
               <div className="flex flex-1 flex-col justify-evenly gap-4 pb-[calc(16px+env(safe-area-inset-bottom))]">

@@ -239,3 +239,33 @@ export async function radio(id: string): Promise<Track[]> {
     .map((i) => toTrack(i, "song"))
     .filter((t): t is Track => !!t && t.id !== id);
 }
+
+export interface VideoDetails {
+  description: string;
+  channel: string;
+  /** Null when YouTube doesn't say. */
+  views: number | null;
+}
+
+/**
+ * A video's description, channel and view count. Clients are tried in turn: the default web one first, then the ones
+ * a phone's network is less likely to have bot-checked.
+ */
+export async function details(id: string, lang?: Lang): Promise<VideoDetails> {
+  let failure: unknown;
+  for (const client of [undefined, "ANDROID_VR", "VISIONOS"]) {
+    try {
+      const info: any = await withClient((yt) => yt.getBasicInfo(id, client ? { client: client as never } : undefined), lang);
+      const b = info.basic_info ?? {};
+      if (b.short_description === undefined && !b.author) continue;
+      return {
+        description: text(b.short_description).trim(),
+        channel: text(b.author ?? b.channel?.name),
+        views: typeof b.view_count === "number" ? b.view_count : null,
+      };
+    } catch (e) {
+      failure = e;
+    }
+  }
+  throw failure instanceof Error ? failure : new Error("No details");
+}

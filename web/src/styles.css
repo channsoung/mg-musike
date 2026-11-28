@@ -151,6 +151,16 @@
     app-region: no-drag;
   }
 
+  /* Long titles scrolling in a loop (components/Marquee.tsx animates them): faded at the edges while moving. */
+  .marquee-fade {
+    mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 20px), transparent);
+  }
+
+  /* Lyrics fade out at the top and bottom of their scroll area. */
+  .lyrics-mask {
+    mask-image: linear-gradient(180deg, transparent, #000 12%, #000 88%, transparent);
+  }
+
   .no-scrollbar {
     scrollbar-width: none;
   }

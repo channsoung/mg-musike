@@ -83,3 +83,23 @@ export interface AlbumPage {
   art: string;
   tracks: Track[];
 }
+
+/** One line of synced lyrics; time is in seconds from the start of the track. */
+export interface LyricLine {
+  time: number;
+  text: string;
+}
+
+/** A track's lyrics (see server/src/lyrics.ts): synced lines when the source has them, else plain text. */
+export interface Lyrics {
+  source: "LRCLIB" | "Unison" | "YouTube Music";
+  synced: LyricLine[] | null;
+  plain: string | null;
+}
+
+/** A video's description and channel (see server/src/search.ts). */
+export interface VideoDetails {
+  description: string;
+  channel: string;
+  views: number | null;
+}

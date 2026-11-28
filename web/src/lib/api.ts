@@ -2,6 +2,7 @@ import { getLang, getT } from "../i18n";
 import {
   ApiError,
   type Channel,
+  type Downloader,
   type ErrorCode,
   type ImportResult,
   type MusikeApi,
@@ -10,7 +11,7 @@ import {
   type SystemJob,
   type SystemMedia,
 } from "./apiTypes";
-import type { AlbumCard, AlbumPage, ArtistPage, Genre, GenreArtist, GenrePage, Library, Playlist, SearchType, Track } from "./types";
+import type { AlbumCard, AlbumPage, ArtistPage, Genre, GenreArtist, GenrePage, Library, Lyrics, Playlist, SearchType, Track, VideoDetails } from "./types";
 
 // The HTTP backend: the Musike server (web app, desktop app). The Android build swaps this module for native/api.ts.
 export * from "./apiTypes";
@@ -54,6 +55,12 @@ export const api: MusikeApi = {
     request<{ track: Track | null }>(
       `/api/video-for/${t.id}?${new URLSearchParams({ title: t.title, artist: t.artist, duration: String(t.duration || "") })}`,
     ).then((r) => r.track),
+  lyrics: (t: Track, signal?: AbortSignal) =>
+    request<{ lyrics: Lyrics | null }>(
+      `/api/lyrics/${t.id}?${new URLSearchParams({ title: t.title, artist: t.artist, album: t.album ?? "", duration: String(t.duration || 0) })}`,
+      { signal },
+    ).then((r) => r.lyrics),
+  details: (id: string, signal?: AbortSignal) => request<VideoDetails>(`/api/details/${id}`, { signal }),
   prepare: (id: string, signal?: AbortSignal) =>
     request<Prepared>(`/api/prepare/${id}`, {
       method: "POST",
@@ -97,6 +104,9 @@ export async function saveFile(name: string, text: string) {
 
 /** Only the Android app needs its own bridge to the system's media controls. */
 export const systemMedia: SystemMedia | null = null;
+
+/** Offline downloads are an Android app feature: the server's own cache covers the desktop. */
+export const downloader: Downloader | null = null;
 
 /** What this build can do. The Android build has no video yet, no yt-dlp to manage, and retries expired streams. */
 export const capabilities = { video: true, engineSettings: true, retryOnError: false };

@@ -1,5 +1,6 @@
 import {
   ArrowSquareOutIcon,
+  DownloadSimpleIcon,
   HeartIcon,
   ListPlusIcon,
   PlayIcon,
@@ -15,9 +16,13 @@ import { MD, useMediaQuery } from "../hooks/useMediaQuery";
 import { useT } from "../i18n";
 import { cn } from "../lib/format";
 import { usePlayer } from "../player/player";
+import type { Track } from "../lib/types";
+import { useDownloads, useDownloadState } from "../stores/downloads";
 import { useLibrary } from "../stores/library";
 import { useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
+import { ProgressRing } from "./DownloadControls";
+import { Marquee } from "./Marquee";
 
 function Item({ icon, children, onClick, danger }: { icon: ReactNode; children: ReactNode; onClick: () => void; danger?: boolean }) {
   return (
@@ -37,12 +42,43 @@ function Item({ icon, children, onClick, danger }: { icon: ReactNode; children: 
   );
 }
 
+/** Download, its progress (tap to cancel), or Remove download, by the track's state. */
+function DownloadItem({ track, done }: { track: Track; done: () => void }) {
+  const t = useT();
+  const state = useDownloadState(track.id);
+  const { download, cancel, remove } = useDownloads.getState();
+  if (state === "done") {
+    return (
+      <Item icon={<TrashIcon size={18} />} onClick={() => (void remove(track.id), done())}>
+        {t.downloads.remove}
+      </Item>
+    );
+  }
+  if (state && state.status !== "error") {
+    const percent = state.progress === null ? null : Math.round(state.progress * 100);
+    return (
+      <Item icon={<ProgressRing progress={state.progress} />} onClick={() => (cancel(track.id), done())}>
+        <span className="flex flex-col">
+          {state.status === "queued" ? t.downloads.queuedShort : t.downloads.downloading(percent)}
+          <span className="text-xs text-fg-3">{t.downloads.cancel}</span>
+        </span>
+      </Item>
+    );
+  }
+  return (
+    <Item icon={<DownloadSimpleIcon size={18} />} onClick={() => (download([track]), done())}>
+      {t.downloads.download}
+    </Item>
+  );
+}
+
 export function TrackMenu() {
   const menu = useUi((s) => s.menu);
   const close = useUi((s) => s.closeMenu);
   const openAddToPlaylist = useUi((s) => s.openAddToPlaylist);
   const isFavorite = useLibrary((s) => (menu ? s.favorites.some((t) => t.id === menu.track.id) : false));
   const isMd = useMediaQuery(MD);
+  const canDownload = useDownloads((s) => s.available);
   const box = useRef<HTMLDivElement>(null);
   const t = useT();
   const [pos, setPos] = useState({ left: 0, top: 0 });
@@ -96,6 +132,7 @@ export function TrackMenu() {
       <Item icon={<PlaylistIcon size={18} />} onClick={() => openAddToPlaylist([menu.track])}>
         {t.trackMenu.addToPlaylist}
       </Item>
+      {canDownload && <DownloadItem track={menu.track} done={close} />}
       {menu.playlistId && (
         <Item
           danger
@@ -151,7 +188,7 @@ export function TrackMenu() {
                 <div className="flex items-center gap-3 px-3 pb-3">
                   <Artwork src={menu.track.thumb} className="size-12 rounded-[10px]" />
                   <div className="min-w-0">
-                    <p className="truncate font-medium">{menu.track.title}</p>
+                    <Marquee text={menu.track.title} className="font-medium" />
                     <p className="truncate text-sm text-fg-2">{menu.track.artist}</p>
                   </div>
                 </div>

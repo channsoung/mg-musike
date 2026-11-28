@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import {
@@ -13,11 +14,13 @@ import {
 } from "../../../server/src/browse";
 import { msg, tr, type MsgKey } from "../../../server/src/i18n";
 import * as library from "../../../server/src/library";
-import { findVideoFor, radio, search, suggestions } from "../../../server/src/search";
+import { lyricsFor } from "../../../server/src/lyrics";
+import { details, findVideoFor, radio, search, suggestions } from "../../../server/src/search";
 import { HttpError, VIDEO_ID } from "../../../server/src/types";
 import { getLang, getT } from "../i18n";
 import { ApiError, type MusikeApi, type SystemInfo } from "../lib/apiTypes";
 import "./android";
+import { localLyrics, localSource, nativeDownloader } from "./downloads";
 import { media } from "./media";
 import { nativeStorage } from "./storage";
 import { forgetUrl, resolveAudio } from "./streams";
@@ -82,6 +85,18 @@ export const api: MusikeApi = {
     }, signal),
   searchAlbums: (q, signal) => call(() => searchAlbums(q.trim().slice(0, 200), getLang()), signal),
   videoFor: (t) => call(() => findVideoFor(t.id, t.title, t.artist, t.duration)),
+  lyrics: (t, signal) =>
+    call(async () => {
+      // A downloaded track keeps the lyrics it was saved with, so they show offline too.
+      const saved = await localLyrics(t.id);
+      if (saved || (saved === null && !navigator.onLine)) return saved;
+      return lyricsFor({ id: t.id, title: t.title, artist: t.artist, album: t.album, duration: t.duration }, getLang(), signal);
+    }, signal),
+  details: (id, signal) =>
+    call(async () => {
+      if (!VIDEO_ID.test(id)) throw fail(400, "invalidVideoId");
+      return details(id, getLang());
+    }, signal),
   prepare: (id, signal) =>
     call(async () => {
       if (!VIDEO_ID.test(id)) throw fail(400, "invalidVideoId");
@@ -113,8 +128,14 @@ export const api: MusikeApi = {
   },
 };
 
-/** On the phone, the media element plays YouTube's stream directly: resolved here, no proxy needed. */
-export const streamSource = (id: string): Promise<string> => resolveAudio(id).then((r) => r.url);
+/**
+ * On the phone, the media element plays YouTube's stream directly: resolved here, no proxy needed. A downloaded track
+ * plays from its file instead, with or without a connection.
+ */
+export const streamSource = async (id: string): Promise<string> => (await localSource(id)) ?? (await resolveAudio(id)).url;
+
+/** Android saves tracks for offline playback (native/downloads.ts); iOS has no native downloader yet. */
+export const downloader = Capacitor.getPlatform() === "android" ? nativeDownloader : null;
 
 export async function explainStreamError(url: string): Promise<{ message: string }> {
   forgetUrl(url);

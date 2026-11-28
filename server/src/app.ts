@@ -6,7 +6,8 @@ import { ALBUM_ID, album, ARTIST_ID, artist, GENRE_ID, genre, genreArtists, genr
 import { config } from "./config.js";
 import * as library from "./library.js";
 import { fileStorage } from "./libraryFile.js";
-import { findVideoFor, radio, search, suggestions } from "./search.js";
+import { lyricsFor } from "./lyrics.js";
+import { details, findVideoFor, radio, search, suggestions } from "./search.js";
 import { proxyStream, serveFile } from "./stream.js";
 import { langOf, msg, tr } from "./i18n.js";
 import { presentJob, startJob, systemInfo, type Channel } from "./system.js";
@@ -70,6 +71,24 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
   app.get("/api/search", async (req) => {
     const { q, type } = req.query as { q?: string; type?: string };
     return { tracks: await search(query(q), type === "video" || type === "youtube" ? type : "song", langOf(req)) };
+  });
+
+  app.get("/api/details/:id", async (req) => details(videoId(req.params), langOf(req)));
+
+  app.get("/api/lyrics/:id", async (req) => {
+    const id = videoId(req.params);
+    const { title, artist, album, duration } = req.query as Record<string, string | undefined>;
+    const lyrics = await lyricsFor(
+      {
+        id,
+        title: (title ?? "").slice(0, 300),
+        artist: (artist ?? "").slice(0, 200),
+        album: album?.slice(0, 200) || undefined,
+        duration: Number(duration) || 0,
+      },
+      langOf(req),
+    );
+    return { lyrics };
   });
 
   app.get("/api/suggest", async (req) => {
