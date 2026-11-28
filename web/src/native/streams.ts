@@ -1,5 +1,13 @@
 import { Capacitor } from "@capacitor/core";
-import { DEFAULT_CLIENTS, directAudio, fetchRemoteClients, validClients, type DirectAudio } from "../../../server/src/directAudio";
+import {
+  DEFAULT_CLIENTS,
+  directAudio,
+  directVideo,
+  fetchRemoteClients,
+  validClients,
+  type DirectAudio,
+  type VideoHeight,
+} from "../../../server/src/directAudio";
 import { msg, tr } from "../../../server/src/i18n";
 import { HttpError } from "../../../server/src/types";
 import { getLang } from "../i18n";
@@ -49,7 +57,7 @@ void fetchRemoteClients(REMOTE_KEY).then((remote) => {
 async function resolveOnIos(id: string): Promise<DirectAudio | null> {
   if (!nativeResolverAvailable()) return null;
   try {
-    const r = await resolveNatively(id, getLang() === "pt-BR" ? "pt-BR" : "en", config.location);
+    const r = await resolveNatively(id, getLang(), config.location);
     if (r.error || !r.url) return null;
     const expire = Number(new URL(r.url).searchParams.get("expire")) * 1000;
     return {
@@ -96,4 +104,16 @@ export function resolveAudio(id: string): Promise<DirectAudio> {
 /** Forgets the stream behind a URL that stopped working, so the next try resolves a fresh one. */
 export function forgetUrl(url: string) {
   for (const [id, r] of cache) if (r.url === url) cache.delete(id);
+}
+
+const videoCache = new Map<string, DirectAudio>();
+
+/** A video's picture-only stream (no sound) at up to `height`, for "Show video"; cached while its URL is good. */
+export async function resolveVideo(id: string, height: VideoHeight): Promise<string> {
+  const key = `${id}@${height}`;
+  const hit = videoCache.get(key);
+  if (hit && hit.expiresAt - Date.now() > 60_000) return hit.url;
+  const found = await directVideo(id, clients, height, getLang());
+  videoCache.set(key, found);
+  return found.url;
 }

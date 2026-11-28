@@ -40,7 +40,9 @@ export async function fetchRemoteClients(key: "clients" | "ios" = "clients"): Pr
   }
 }
 
-const BOT_CHECK = /not a bot|sign in to confirm|confirme que você não é um robô/i;
+// Recognized in English: stream lookups always use the default (English) session, whatever the app's language, so
+// YouTube's reasons come back in words this can match. People see the app's own translated message instead.
+const BOT_CHECK = /not a bot|sign in to confirm/i;
 
 /**
  * Tries each client in turn. Throws with YouTube's reason (or an empty message) when none of them has audio.
@@ -54,7 +56,7 @@ export async function directAudio(id: string, clients: string[], lang?: Lang, re
   let botCheck = false;
   for (const client of clients) {
     try {
-      const info: any = await withClient((yt) => yt.getBasicInfo(id, { client: client as never }), lang);
+      const info: any = await withClient((yt) => yt.getBasicInfo(id, { client: client as never }));
       const status = info.playability_status;
       if (status?.status && status.status !== "OK") {
         reason = text(status.reason) || reason;
@@ -84,10 +86,54 @@ export async function directAudio(id: string, clients: string[], lang?: Lang, re
   }
   if (botCheck) {
     if (!retried) {
-      freshSession(lang);
+      freshSession();
       return directAudio(id, clients, lang, true);
     }
     throw new HttpError(503, msg("botCheck"), "bot_check");
   }
   throw new Error(reason);
+}
+
+/** The picture-only streams the Android app can show over the sound it already plays: 360p, 480p or 720p. */
+export type VideoHeight = 360 | 480 | 720;
+
+/**
+ * A video's picture, without its sound, for the Android app's "Show video": YouTube only offers this app picture and
+ * sound as separate streams, so the sound keeps playing as it does and a muted picture is laid over it, kept in time.
+ * H.264 (MP4) first, which every phone decodes in hardware; the tallest stream no taller than `maxHeight`.
+ */
+export async function directVideo(id: string, clients: string[], maxHeight: VideoHeight = 480, lang?: Lang): Promise<DirectAudio> {
+  let reason = "";
+  for (const client of clients) {
+    try {
+      const info: any = await withClient((yt) => yt.getBasicInfo(id, { client: client as never }));
+      const status = info.playability_status;
+      if (status?.status && status.status !== "OK") {
+        reason = text(status.reason) || reason;
+        continue;
+      }
+      const streams: any[] = (info.streaming_data?.adaptive_formats ?? []).filter(
+        (f: any) => f.has_video && !f.has_audio && typeof f.url === "string" && typeof f.height === "number",
+      );
+      const avc = (f: any) => Number(/avc1/.test(f.mime_type ?? ""));
+      const fits = streams.filter((f) => f.height <= maxHeight);
+      const best = (fits.length ? fits : streams).sort(
+        (a, b) =>
+          // Tallest that fits (or, when none fits, the smallest there is), H.264 over VP9/AV1 at the same height.
+          (fits.length ? b.height - a.height : a.height - b.height) || avc(b) - avc(a) || (b.bitrate ?? 0) - (a.bitrate ?? 0),
+      )[0];
+      if (!best) continue;
+      const expire = Number(new URL(best.url).searchParams.get("expire")) * 1000;
+      return {
+        url: best.url,
+        mime: String(best.mime_type ?? "video/mp4").split(";")[0],
+        title: info.basic_info?.title ?? "",
+        duration: info.basic_info?.duration ?? 0,
+        expiresAt: expire || Date.now() + 3 * 3600_000,
+      };
+    } catch (e) {
+      reason = (e as Error).message || reason;
+    }
+  }
+  throw new Error(reason || "No video stream");
 }

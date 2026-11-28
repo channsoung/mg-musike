@@ -130,3 +130,9 @@ export async function explainStreamError(url: string): Promise<{ message: string
     return { message: t.player.serverDown };
   }
 }
+
+/**
+ * The Android app's "Show video": a video's picture without sound, laid over the sound that's playing. The web and
+ * desktop apps have real video playback instead (capabilities.video), so they have none.
+ */
+export const pictureSource: ((id: string, height: 360 | 480 | 720) => Promise<string>) | null = null;

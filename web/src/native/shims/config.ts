@@ -2,7 +2,7 @@
 import { Capacitor } from "@capacitor/core";
 import { makeFetch, nativeFetch, type Transport } from "../http";
 
-/** The phone's region ("pt-BR" → "BR"), so search results and genres match where the user is. */
+/** The phone's region ("km-KH" → "KH"), so search results and genres match where the user is. */
 function region(): string {
   for (const tag of navigator.languages ?? [navigator.language]) {
     const r = tag?.split("-")[1];

@@ -36,19 +36,20 @@ export interface ChannelFeed {
   videos: FeedVideo[];
 }
 
-// A number followed by its unit, in YouTube's English or Portuguese, long or short ("2 months", "2mo", "2 meses").
-// Longer units first, so "mo" (month) is never read as "m" (minute).
+// A number followed by its unit, in YouTube's English (long or short: "2 months", "2mo") or Khmer ("2 ខែ​មុន").
+// Longer units first, so "mo" (month) is never read as "m" (minute). Khmer has no word boundaries for \b to find,
+// and its "second" (វិនាទី) contains "minute" (នាទី), which the number in front keeps apart.
 const UNITS: [RegExp, number][] = [
-  [/(\d+)\s*(years?|anos?|y)\b/i, 365 * 86400],
-  [/(\d+)\s*(months?|m[eê]s(es)?|mo)\b/i, 30 * 86400],
-  [/(\d+)\s*(weeks?|semanas?|w)\b/i, 7 * 86400],
-  [/(\d+)\s*(days?|dias?|d)\b/i, 86400],
-  [/(\d+)\s*(hours?|horas?|hr?)\b/i, 3600],
-  [/(\d+)\s*(minutes?|minutos?|mins?|m)\b/i, 60],
-  [/(\d+)\s*(seconds?|segundos?|secs?|s)\b/i, 1],
+  [/(\d+)\s*(?:(?:years?|y)\b|ឆ្នាំ)/i, 365 * 86400],
+  [/(\d+)\s*(?:(?:months?|mo)\b|ខែ)/i, 30 * 86400],
+  [/(\d+)\s*(?:(?:weeks?|w)\b|សប្ដាហ៍|សប្តាហ៍)/i, 7 * 86400],
+  [/(\d+)\s*(?:(?:days?|d)\b|ថ្ងៃ)/i, 86400],
+  [/(\d+)\s*(?:(?:hours?|hr?)\b|ម៉ោង)/i, 3600],
+  [/(\d+)\s*(?:(?:minutes?|mins?|m)\b|នាទី)/i, 60],
+  [/(\d+)\s*(?:(?:seconds?|secs?|s)\b|វិនាទី)/i, 1],
 ];
 
-/** "3 min ago", "Streamed 21h ago", "há 2 dias" → seconds. Unknown wording sorts last. */
+/** "3 min ago", "Streamed 21h ago", "បាន​ផ្សាយផ្ទាល់ 22 ម៉ោង​មុន" → seconds. Unknown wording sorts last. */
 export function ageOf(published: string): number {
   for (const [pattern, seconds] of UNITS) {
     const m = pattern.exec(published);
@@ -81,7 +82,7 @@ function toFeedVideo(item: any, channel: FollowedChannel, tab: FeedVideo["tab"])
     const parts: string[] = (item.metadata?.metadata?.metadata_rows ?? []).flatMap((row: any) =>
       (row.metadata_parts ?? []).map((p: any) => text(p.text)),
     );
-    published = parts.find((p) => /\d/.test(p) && /(ago|há|atrás|stream|transmitid)/i.test(p)) ?? parts[parts.length - 1] ?? "";
+    published = parts.find((p) => /\d/.test(p) && /(ago|stream|មុន|ផ្សាយ)/i.test(p)) ?? parts[parts.length - 1] ?? "";
     // The other part is the view count ("14K", "1,2 mi de visualizações").
     views = parts.find((p) => p !== published && /\d/.test(p)) ?? "";
     const badges: string[] = (item.content_image?.overlays ?? []).flatMap((o: any) => (o.badges ?? []).map((b: any) => text(b.text)));

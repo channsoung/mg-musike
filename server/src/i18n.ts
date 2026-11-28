@@ -1,9 +1,12 @@
+import { km } from "./i18nKm.js";
+
 /**
  * Messages the server sends to people (errors, update progress), in every language the app speaks.
  * They are kept as keys and translated when sent, so each device gets its own language.
  */
 
-export type Lang = "en" | "pt-BR";
+export type Lang = "en" | "km";
+
 type Params = Record<string, string | number>;
 
 const en = {
@@ -58,57 +61,7 @@ const en = {
 
 export type MsgKey = keyof typeof en;
 
-const pt: Record<MsgKey, string> = {
-  invalidVideoId: "ID de vídeo inválido.",
-  invalidChannel: "Canal inválido.",
-  emptyQuery: "Digite algo para buscar.",
-  searchFailed: "A busca está indisponível agora ({detail}). Tente de novo em instantes.",
-  missingTitle: "Informe o título da música.",
-  notBackup: "Este arquivo não é um backup do Musike.",
-  newerBackup: "Backup de uma versão mais nova do Musike. Atualize o app para importar.",
-  idMismatch: "ID não confere.",
-  tracksRequired: "Envie uma lista de faixas.",
-  invalidGenre: "Gênero inválido.",
-  invalidOffset: "Posição inválida.",
-  invalidArtist: "Artista inválido.",
-  routeNotFound: "Rota não encontrada.",
-  noFreePort: "Nenhuma porta livre entre {from} e {to}.",
-  invalidTrack: "Faixa inválida.",
-  playlistNotFound: "Playlist não encontrada.",
-  playlistNameRequired: "Dê um nome à playlist.",
-  genresUnavailable: "Não foi possível carregar os gêneros agora. Tente de novo.",
-  genreUnavailable: "Não foi possível abrir este gênero agora. Tente de novo.",
-  genreEmpty: "Nada encontrado para este gênero.",
-  artistUnavailable: "Não foi possível abrir este artista agora. Tente de novo.",
-  artistNotFound: "Artista não encontrado.",
-  albumUnavailable: "Não foi possível abrir este álbum agora. Tente de novo.",
-  albumNotFound: "Álbum não encontrado.",
-  invalidAlbum: "Álbum inválido.",
-  ytdlpMissing: "O yt-dlp não foi encontrado neste computador. Abra Ajustes no Musike para instalar.",
-  ytdlpTimeout: "O yt-dlp demorou demais para responder.",
-  ytdlpCantRun: "Não foi possível executar o yt-dlp ({error}). Abra Ajustes no Musike.",
-  botCheck: "O YouTube está pedindo para esta conexão provar que não é um robô. Se estiver usando VPN, desligue e tente de novo.",
-  videoUnavailable: "Vídeo indisponível no YouTube.",
-  ageRestricted: "Vídeo com restrição de idade. Requer cookies de uma conta logada.",
-  ytdlpFailed: "Falha no yt-dlp.",
-  ytdlpOutdated: "{detail} O YouTube pode ter mudado: atualize o yt-dlp em Ajustes.",
-  noAudio: "Nenhum formato de áudio disponível para este vídeo.",
-  noSdVideo: "Este vídeo não tem versão SD combinada. Use HD.",
-  streamRefused: "O YouTube recusou o stream (HTTP {status}). Tente atualizar o yt-dlp em Ajustes.",
-  noWinget: "yt-dlp não encontrado e o winget não está disponível. Instale manualmente: https://github.com/yt-dlp/yt-dlp",
-  installingYtdlp: "Instalando yt-dlp",
-  updatingYtdlp: "Atualizando yt-dlp",
-  directUpdateFailed: "Atualização direta falhou, tentando pelo winget",
-  downloadingTools: "Baixando yt-dlp e Deno do GitHub",
-  alreadyLatest: "Já está na versão mais recente ({version})",
-  ytdlpReady: "yt-dlp {version} pronto para uso",
-  updateFailed: "Não foi possível atualizar o yt-dlp.",
-  toolMissing: "{tool} não encontrado neste computador.",
-  downloadFailed: "Download de {tool} falhou (HTTP {status}).",
-  ffmpegPackage: "Pacote do FFmpeg inesperado.",
-};
-
-const CATALOG: Record<Lang, Record<MsgKey, string>> = { en, "pt-BR": pt };
+const CATALOG: Record<Lang, Record<MsgKey, string>> = { en, km };
 
 /** A message translated when it is sent: a key plus the values for its {placeholders}. */
 export interface Msg {
@@ -126,7 +79,7 @@ export function tr(lang: Lang, text: Text): string {
   return CATALOG[lang][text.key].replace(/\{(\w+)\}/g, (all, name: string) => String(text.params?.[name] ?? all));
 }
 
-export const isLang = (v: unknown): v is Lang => v === "en" || v === "pt-BR";
+export const isLang = (v: unknown): v is Lang => v === "en" || v === "km";
 
 /** The language a request asked for. The app always says; anything else (media elements, curl) gets English. */
 export function langOf(req: { headers: Record<string, string | string[] | undefined> }): Lang {
@@ -135,4 +88,4 @@ export function langOf(req: { headers: Record<string, string | string[] | undefi
 }
 
 /** The code YouTube Music uses for its own words (genre names, artist bios). */
-export const youtubeLang = (lang: Lang) => (lang === "pt-BR" ? "pt" : "en");
+export const youtubeLang = (lang: Lang) => (lang === "km" ? "km" : "en");

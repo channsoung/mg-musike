@@ -16,7 +16,8 @@ import {
 import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useT } from "../i18n";
-import { capabilities } from "../lib/api";
+import { capabilities, pictureSource } from "../lib/api";
+import { usePicture } from "../stores/picture";
 import { cn, formatTime } from "../lib/format";
 import type { Track } from "../lib/types";
 import { usePlayer } from "../player/player";
@@ -167,14 +168,41 @@ export function ModeSwitch({ className }: { className?: string }) {
   const quality = usePlayer((s) => s.quality);
   const setQuality = usePlayer((s) => s.setQuality);
   const showingVideo = usePlayer((s) => s.mediaKind === "video");
-  // The Android app plays audio only for now.
-  if (!capabilities.video) return null;
+  const picture = usePicture();
 
   const seg = (on: boolean) =>
     cn(
       "flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors duration-200",
       on ? "bg-surface-4 text-fg shadow-[inset_0_1px_0_var(--highlight)]" : "text-fg-2 hover:text-fg",
     );
+
+  // The Android app: Video lays the picture over the sound ("Show video"), with its own quality.
+  if (!capabilities.video) {
+    if (!pictureSource) return null;
+    return (
+      <div className={cn("flex items-center gap-2", className)}>
+        <div role="radiogroup" aria-label={t.player.mode} className="flex rounded-full bg-surface-1 p-1 ring-1 ring-line">
+          <button type="button" role="radio" aria-checked={!picture.show} className={seg(!picture.show)} onClick={() => picture.setShow(false)}>
+            <MusicNotesIcon size={15} /> {t.player.audio}
+          </button>
+          <button type="button" role="radio" aria-checked={picture.show} className={seg(picture.show)} onClick={() => picture.setShow(true)}>
+            <VideoCameraIcon size={15} /> {t.player.video}
+          </button>
+        </div>
+        {picture.show && (
+          <button
+            type="button"
+            onClick={picture.cycleHeight}
+            title={t.player.pictureQuality(picture.height)}
+            aria-label={t.player.pictureQuality(picture.height)}
+            className="h-9 rounded-full px-3 font-mono text-[12px] font-semibold text-fg-2 ring-1 ring-line transition-colors hover:text-fg"
+          >
+            {picture.height}p
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={cn("flex items-center gap-2", className)}>

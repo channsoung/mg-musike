@@ -65,6 +65,9 @@ interface PlayerState {
 // On iOS this is the native player behind the same API (see lib/audio.ts).
 const audio = createAudio();
 
+/** The element whose clock the Android app's picture-only video follows (components/SyncedVideo.tsx). */
+export const audioClock: HTMLMediaElement = audio;
+
 export const videoEl = document.createElement("video");
 videoEl.playsInline = true;
 videoEl.preload = "auto";

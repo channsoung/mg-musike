@@ -26,7 +26,7 @@ import "./android";
 import { localLyrics, localSource, nativeDownloader } from "./downloads";
 import { media } from "./media";
 import { nativeStorage } from "./storage";
-import { forgetUrl, resolveAudio } from "./streams";
+import { forgetUrl, resolveAudio, resolveVideo } from "./streams";
 
 // The Android backend: the Musike server's own code (search, genres, artists, albums, library), running on the
 // phone instead of behind HTTP. The build swaps lib/api.ts for this module (see vite.config.ts).
@@ -159,3 +159,6 @@ export async function saveFile(name: string, text: string) {
 export const systemMedia = media;
 
 export const capabilities = { video: false, engineSettings: false, retryOnError: true };
+
+/** "Show video": the picture-only stream, laid over the sound by components/SyncedVideo.tsx. */
+export const pictureSource = (id: string, height: 360 | 480 | 720): Promise<string> => resolveVideo(id, height);

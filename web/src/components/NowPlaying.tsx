@@ -14,7 +14,10 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { useT } from "../i18n";
 import { cn } from "../lib/format";
+import { pictureSource } from "../lib/api";
 import { linksOf } from "../lib/links";
+import { usePicture } from "../stores/picture";
+import { SyncedVideo } from "./SyncedVideo";
 import { paths } from "../lib/routes";
 import { toast } from "../stores/ui";
 import type { Track } from "../lib/types";
@@ -38,6 +41,10 @@ function Stage({ track, slot, className }: { track: Track; slot: number; classNa
   const note = usePlayer((s) =>
     s.preferVideo ? (s.videoNote ?? (s.statusText === "findingClip" ? s.statusText : null)) : null,
   );
+  const showPicture = usePicture((s) => s.show);
+  // Android: "Show video" lays a YouTube video's picture over its sound. Songs keep their cover (their video, when
+  // they have one, is a different recording that wouldn't line up with the song).
+  if (pictureSource && showPicture && track.kind === "video") return <SyncedVideo track={track} />;
   if (showsVideo) {
     const portrait = aspect < 1;
     return (

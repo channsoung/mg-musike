@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="playback_channel">ការចាក់</string>
+    <string name="playback_play">ចាក់</string>
+    <string name="playback_pause">ផ្អាក</string>
+    <string name="playback_next">បន្ទាប់</string>
+    <string name="playback_previous">មុន</string>
+</resources>
