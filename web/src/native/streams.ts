@@ -63,6 +63,7 @@ async function resolveOnIos(id: string): Promise<DirectAudio | null> {
     return {
       url: r.url,
       play: r.play || undefined,
+      loudness: typeof r.loudness === "number" ? r.loudness : undefined,
       mime: r.mime || "audio/mp4",
       title: r.title,
       duration: r.duration,
@@ -117,4 +118,9 @@ export async function resolveVideo(id: string, height: VideoHeight): Promise<str
   const found = await directVideo(id, clients, height, getLang());
   videoCache.set(key, found);
   return found.url;
+}
+
+/** A resolved track's loudness relative to YouTube's reference (dB), or null when unknown. */
+export function streamLoudness(id: string): number | null {
+  return cache.get(id)?.loudness ?? null;
 }

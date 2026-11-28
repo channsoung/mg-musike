@@ -17,10 +17,11 @@ import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useT } from "../i18n";
 import { capabilities, nativeVideo, pictureSource } from "../lib/api";
+import { chapterAt, useChapters } from "../lib/chapters";
 import { usePicture } from "../stores/picture";
 import { cn, formatTime } from "../lib/format";
 import type { Track } from "../lib/types";
-import { usePlayer } from "../player/player";
+import { selectCurrent, usePlayer } from "../player/player";
 import { useLibrary } from "../stores/library";
 import { IconButton, PlayDisc } from "./IconButton";
 import { Slider } from "./Slider";
@@ -101,16 +102,35 @@ export function Scrubber({ touch = false, className }: { touch?: boolean; classN
   const seek = usePlayer((s) => s.seek);
   const [scrub, setScrub] = useState<number | null>(null);
   const shown = scrub ?? position;
+  const chapters = useChapters(usePlayer(selectCurrent));
+  const chapter = chapters.length ? chapters[chapterAt(chapters, shown)] : undefined;
 
   const time = <span className="w-10 shrink-0 font-mono text-[11px] text-fg-3 tabular-nums">{formatTime(shown)}</span>;
   const total = <span className="w-10 shrink-0 text-right font-mono text-[11px] text-fg-3 tabular-nums">{formatTime(duration)}</span>;
+  // Where each chapter begins: small gaps in the bar, like YouTube's.
+  const marks =
+    chapters.length > 0 && duration > 0 ? (
+      <span aria-hidden className="pointer-events-none absolute inset-0">
+        {chapters.slice(1).map((c) => (
+          <span
+            key={c.start}
+            className="absolute top-1/2 h-2 w-[3px] -translate-x-1/2 -translate-y-1/2 bg-bg"
+            style={{ left: `${(c.start / duration) * 100}%` }}
+          />
+        ))}
+      </span>
+    ) : null;
 
   if (touch) {
     return (
       <div className={className}>
-        <Slider label={t.player.progress} value={position} max={duration} buffered={buffered} onChange={seek} onScrub={setScrub} showThumb step={5} valueText={formatTime} />
-        <div className="mt-0.5 flex justify-between">
+        <div className="relative">
+          <Slider label={t.player.progress} value={position} max={duration} buffered={buffered} onChange={seek} onScrub={setScrub} showThumb step={5} valueText={formatTime} />
+          {marks}
+        </div>
+        <div className="mt-0.5 flex items-center justify-between gap-2">
           {time}
+          {chapter && <span className="min-w-0 truncate text-center text-[12px] font-medium text-fg-2">{chapter.title}</span>}
           {total}
         </div>
       </div>
@@ -119,7 +139,10 @@ export function Scrubber({ touch = false, className }: { touch?: boolean; classN
   return (
     <div className={cn("flex items-center gap-2", className)}>
       <span className="text-right">{time}</span>
-      <Slider label={t.player.progress} value={position} max={duration} buffered={buffered} onChange={seek} onScrub={setScrub} step={5} valueText={formatTime} className="flex-1" />
+      <div className="relative flex-1" title={chapter ? t.nowPlaying.chapterNow(chapter.title) : undefined}>
+        <Slider label={t.player.progress} value={position} max={duration} buffered={buffered} onChange={seek} onScrub={setScrub} step={5} valueText={formatTime} className="w-full" />
+        {marks}
+      </div>
       {total}
     </div>
   );

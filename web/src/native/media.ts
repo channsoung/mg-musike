@@ -15,6 +15,7 @@ interface PlaybackPlugin {
     playing?: boolean;
     position?: number;
     duration?: number;
+    rate?: number;
   }): Promise<void>;
   addListener(event: "action", fn: (e: { action: string; position?: number }) => void): Promise<PluginListenerHandle>;
 }
@@ -39,20 +40,20 @@ const iosBridge = (
 ).webkit?.messageHandlers?.musikeMedia;
 
 // The system advances the position on its own while playing; only real changes need sending.
-let last = { playing: false, position: 0, at: 0 };
+let last = { playing: false, position: 0, at: 0, rate: 1 };
 
 /** Whether this state is news to the system: a real change, not the clock moving. */
-function worthSending(playing: boolean, position: number): boolean {
+function worthSending(playing: boolean, position: number, rate: number): boolean {
   const now = Date.now();
-  const expected = last.playing ? last.position + (now - last.at) / 1000 : last.position;
-  if (playing === last.playing && Math.abs(position - expected) < 2 && now - last.at < 15_000) return false;
-  last = { playing, position, at: now };
+  const expected = last.playing ? last.position + ((now - last.at) / 1000) * last.rate : last.position;
+  if (playing === last.playing && rate === last.rate && Math.abs(position - expected) < 2 && now - last.at < 15_000) return false;
+  last = { playing, position, at: now, rate };
   return true;
 }
 
 const androidMedia: SystemMedia = {
   setTrack({ id, ...track }) {
-    last = { playing: last.playing, position: 0, at: Date.now() };
+    last = { ...last, position: 0, at: Date.now() };
     void Playback.update({ ...track, position: 0 });
     // A downloaded track's saved cover: shows on the lock screen and in the notification with no connection.
     if (id) {
@@ -61,9 +62,9 @@ const androidMedia: SystemMedia = {
       });
     }
   },
-  setState({ playing, position, duration }) {
-    if (!worthSending(playing, position)) return;
-    void Playback.update({ playing, position, duration: Number.isFinite(duration) ? duration : 0 });
+  setState({ playing, position, duration, rate = 1 }) {
+    if (!worthSending(playing, position, rate)) return;
+    void Playback.update({ playing, position, rate, duration: Number.isFinite(duration) ? duration : 0 });
   },
   onAction(handler) {
     void Playback.addListener("action", (e) => handler(e.action as Parameters<typeof handler>[0], e.position));
@@ -72,7 +73,7 @@ const androidMedia: SystemMedia = {
 
 const iosMedia: SystemMedia = {
   setTrack({ id, ...track }) {
-    last = { playing: last.playing, position: 0, at: Date.now() };
+    last = { ...last, position: 0, at: Date.now() };
     iosBridge?.postMessage({ type: "track", ...track, position: 0 });
     // A downloaded track's saved cover, read from disk by MusikePlayback.swift: the lock screen shows it offline.
     if (id) {
@@ -81,9 +82,9 @@ const iosMedia: SystemMedia = {
       });
     }
   },
-  setState({ playing, position, duration }) {
-    if (!worthSending(playing, position)) return;
-    iosBridge?.postMessage({ type: "state", playing, position, duration: Number.isFinite(duration) ? duration : 0 });
+  setState({ playing, position, duration, rate = 1 }) {
+    if (!worthSending(playing, position, rate)) return;
+    iosBridge?.postMessage({ type: "state", playing, position, rate, duration: Number.isFinite(duration) ? duration : 0 });
   },
   onAction(handler) {
     (globalThis as { __musikeMediaAction?: (action: string, position?: number) => void }).__musikeMediaAction = (

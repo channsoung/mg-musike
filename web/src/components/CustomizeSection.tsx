@@ -1,7 +1,9 @@
 import { CheckIcon, PaletteIcon } from "@phosphor-icons/react";
 import { useT } from "../i18n";
 import { inkFor } from "../lib/accent";
+import { loudnessOf } from "../lib/api";
 import { cn } from "../lib/format";
+import { usePlayer } from "../player/player";
 import { ACCENTS, useAppearance } from "../stores/appearance";
 import { useUi } from "../stores/ui";
 
@@ -90,6 +92,8 @@ export function LayoutSection() {
   const a = useAppearance();
   const panelOpen = useUi((s) => s.panelOpen);
   const setPanelDocked = useUi((s) => s.setPanelDocked);
+  const levelling = usePlayer((s) => s.levelling);
+  const setLevelling = usePlayer((s) => s.setLevelling);
 
   const homeSections = [
     ["homeShortcuts", t.customize.homeShortcuts],
@@ -101,6 +105,10 @@ export function LayoutSection() {
     <section className="flex flex-col gap-2">
       <h3 className="text-xs font-medium text-fg-3">{t.customize.layout}</h3>
       <div className="flex flex-col divide-y divide-line rounded-[16px] bg-surface-1 ring-1 ring-line">
+        {/* The phone apps know each track's loudness; the server's streams don't carry it. */}
+        {loudnessOf && (
+          <SwitchRow label={t.player.levelling} body={t.player.levellingBody} checked={levelling} onChange={setLevelling} />
+        )}
         <SwitchRow label={t.customize.panel} body={t.customize.panelBody} checked={panelOpen} onChange={setPanelDocked} />
         <SwitchRow label={t.customize.sidebarPlaylists} checked={a.sidebarPlaylists} onChange={(v) => a.set({ sidebarPlaylists: v })} />
         <SwitchRow

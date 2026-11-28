@@ -2,34 +2,41 @@ import { CaretDownIcon } from "@phosphor-icons/react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useT } from "../i18n";
-import { api } from "../lib/api";
+import { chapterAt, useChapters } from "../lib/chapters";
+import { useVideoDetails } from "../lib/details";
 import { paths } from "../lib/routes";
-import { cn } from "../lib/format";
-import type { Track, VideoDetails } from "../lib/types";
+import { cn, formatTime } from "../lib/format";
+import type { Track } from "../lib/types";
 import { usePlayer } from "../player/player";
 
-type State = { status: "loading" } | { status: "ok"; details: VideoDetails } | { status: "error" };
-
-const memo = new Map<string, VideoDetails>();
-
-function useDetails(id: string, enabled: boolean): State {
-  const [state, setState] = useState<State>(() => (memo.has(id) ? { status: "ok", details: memo.get(id)! } : { status: "loading" }));
-  useEffect(() => {
-    if (!enabled) return;
-    const hit = memo.get(id);
-    if (hit) return setState({ status: "ok", details: hit });
-    setState({ status: "loading" });
-    const ctrl = new AbortController();
-    api
-      .details(id, ctrl.signal)
-      .then((details) => {
-        memo.set(id, details);
-        setState({ status: "ok", details });
-      })
-      .catch((e: Error) => e.name !== "AbortError" && setState({ status: "error" }));
-    return () => ctrl.abort();
-  }, [id, enabled]);
-  return state;
+/** The video's chapters, the current one highlighted; tapping one plays from there. */
+function Chapters({ track, isCurrent }: { track: Track; isCurrent: boolean }) {
+  const t = useT();
+  const chapters = useChapters(track);
+  const position = usePlayer((s) => (isCurrent ? s.position : -1));
+  const seek = usePlayer((s) => s.seek);
+  if (!chapters.length) return null;
+  const now = chapterAt(chapters, position);
+  return (
+    <div className="flex flex-col gap-0.5 pb-2">
+      <p className="pb-1 text-xs font-medium text-fg-3">{t.nowPlaying.chapters}</p>
+      {chapters.map((c, i) => (
+        <button
+          key={c.start}
+          type="button"
+          disabled={!isCurrent}
+          onClick={() => seek(c.start)}
+          className={cn(
+            "flex items-baseline gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition-colors hover:bg-surface-3",
+            i === now ? "bg-accent-soft text-accent-text" : "text-fg-2",
+          )}
+        >
+          <span className="w-14 shrink-0 font-mono text-xs tabular-nums">{formatTime(c.start)}</span>
+          <span className="min-w-0">{c.title}</span>
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** "1:02:03" or "12:34" to seconds. */
@@ -67,7 +74,7 @@ function RichText({ text, onSeek }: { text: string; onSeek: (seconds: number) =>
 
 function Body({ track }: { track: Track }) {
   const t = useT();
-  const state = useDetails(track.id, true);
+  const state = useVideoDetails(track.id);
   const seek = usePlayer((s) => s.seek);
   const isCurrent = usePlayer((s) => s.queue[s.index]?.id === track.id);
 
@@ -94,6 +101,7 @@ function Body({ track }: { track: Track }) {
         )}
         {views !== null && ` · ${t.nowPlaying.views(views)}`}
       </p>
+      <Chapters track={track} isCurrent={isCurrent} />
       {description ? (
         <p className="text-sm leading-relaxed break-words whitespace-pre-line text-fg-2">
           <RichText text={description} onSeek={(s) => isCurrent && seek(s)} />

@@ -48,7 +48,10 @@ class NativeAudio extends EventTarget {
 
   readyState = 0;
   networkState = 0;
-  playbackRate = 1;
+  private _rate = 1;
+  /** The native player keeps one speed for every track, so the default is the same value. */
+  defaultPlaybackRate = 1;
+  preservesPitch = true;
   error: { code: number; message: string } | null = null;
   preload = "auto";
 
@@ -96,6 +99,16 @@ class NativeAudio extends EventTarget {
 
   get ended() {
     return this._ended;
+  }
+
+  get playbackRate() {
+    return this._rate;
+  }
+
+  set playbackRate(value: number) {
+    if (value === this._rate) return;
+    this._rate = value;
+    this.bridge.postMessage({ cmd: "rate", value });
   }
 
   get volume() {
@@ -195,6 +208,11 @@ class NativeAudio extends EventTarget {
         this._paused = true;
         this.dispatchEvent(new Event("ended"));
         break;
+      // The native sleep timer paused playback on its own.
+      case "paused":
+        this._paused = true;
+        this.dispatchEvent(new Event("pause"));
+        break;
       case "error":
         this.error = { code: 4, message: data.message ?? "Playback failed" };
         this.dispatchEvent(new Event("error"));
@@ -214,3 +232,11 @@ export function createAudio(): HTMLAudioElement {
   }
   return new NativeAudio(nativeBridge) as unknown as HTMLAudioElement;
 }
+
+/**
+ * The sleep timer on the iPhone's native player (ios/App/App/MusikeAudio.swift): with the screen locked the web view
+ * may be paused, so the native side keeps the time and fades out itself. Null elsewhere: the web player's clock runs.
+ */
+export const nativeSleep = nativeBridge
+  ? (endsAt: number | null) => nativeBridge.postMessage({ cmd: "sleep", at: endsAt ?? -1 })
+  : null;

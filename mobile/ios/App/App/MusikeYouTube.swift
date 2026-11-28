@@ -125,6 +125,10 @@ final class MusikeYouTube: NSObject, WKScriptMessageHandler {
                 "title": details["title"] as? String ?? "",
                 "duration": Self.int(details["lengthSeconds"]),
             ]
+            // How much louder than YouTube's reference it is (dB), for volume levelling in the app.
+            if let loudness = (best["loudnessDb"] as? NSNumber)?.doubleValue, loudness.isFinite {
+                payload["loudness"] = loudness
+            }
             // What the player plays: the HLS stream's audio-only track, as YouTube's own app does. AVPlayer plays it
             // for every video, while the plain audio file above (kept for downloads, which just copy it to disk)
             // plays for songs but not for ordinary YouTube videos such as news.

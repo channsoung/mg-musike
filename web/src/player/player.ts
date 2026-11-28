@@ -1,7 +1,16 @@
 import { create } from "zustand";
 import { getT, useT } from "../i18n";
-import { api, capabilities, explainStreamError, streamSource, systemMedia, type ApiError, type ErrorCode } from "../lib/api";
-import { createAudio } from "../lib/audio";
+import {
+  api,
+  capabilities,
+  explainStreamError,
+  loudnessOf,
+  streamSource,
+  systemMedia,
+  type ApiError,
+  type ErrorCode,
+} from "../lib/api";
+import { createAudio, nativeSleep } from "../lib/audio";
 import { formatTime, shuffled } from "../lib/format";
 import type { Track } from "../lib/types";
 import { useLibrary } from "../stores/library";
@@ -39,6 +48,12 @@ interface PlayerState {
   preferVideo: boolean;
   quality: Quality;
   autoRadio: boolean;
+  /** Playback speed, kept apart for songs and for videos (news at 1.25×, music as it is). */
+  speeds: Speeds;
+  /** Turn loud tracks down to the level of quiet ones, from the loudness YouTube measures (phone apps). */
+  levelling: boolean;
+  /** Sleep timer: pause at a time, or when the current track ends. */
+  sleep: { endsAt: number | null; atTrackEnd: boolean };
 
   playList: (tracks: Track[], start?: number) => void;
   playTrack: (track: Track) => void;
@@ -59,7 +74,23 @@ interface PlayerState {
   setPreferVideo: (on: boolean) => void;
   setQuality: (q: Quality) => void;
   setAutoRadio: (on: boolean) => void;
+  /** The speed for tracks of the current one's kind (song or video). */
+  setSpeed: (rate: number) => void;
+  setLevelling: (on: boolean) => void;
+  /** Minutes from now, "track" for the end of this one, or null to cancel. */
+  setSleep: (choice: number | "track" | null) => void;
 }
+
+export interface Speeds {
+  song: number;
+  video: number;
+}
+
+/** The speeds offered in the player. */
+export const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+
+/** Which speed applies to a track. */
+export const speedKind = (track: Track | null | undefined): keyof Speeds => (track?.kind === "video" ? "video" : "song");
 
 /** Videos at least this long (seconds) remember where they were left: news, talks, long mixes, not songs. */
 const RESUME_MIN = 300;
@@ -104,6 +135,8 @@ interface Saved {
   preferVideo: boolean;
   quality: Quality;
   autoRadio: boolean;
+  speeds: Speeds;
+  levelling: boolean;
 }
 
 function readSaved(): Partial<Saved> {
@@ -156,6 +189,62 @@ export const usePlayer = create<PlayerState>((set, get) => {
   const noteFor = (track: Track) =>
     get().preferVideo && track.kind === "song" && clipFor.get(track.id) === null ? ("noClip" as const) : null;
   const activeMedia = (): HTMLMediaElement | null => (loaded ? mediaFor(loaded.kind) : null);
+
+  // Listening comfort: speed, volume levelling, sleep timer.
+
+  /** The current track's speed on both media elements (the default too, which survives a new source). */
+  function applyRate() {
+    const s = get();
+    const rate = s.speeds[speedKind(s.queue[s.index])] || 1;
+    for (const media of [audio, videoEl]) {
+      media.defaultPlaybackRate = rate;
+      media.playbackRate = rate;
+      (media as HTMLMediaElement & { preservesPitch?: boolean }).preservesPitch = true;
+    }
+  }
+
+  /**
+   * The volume the elements play at: the chosen volume, turned down for tracks YouTube measured as louder than its
+   * reference (as YouTube's own players do). Media players can't go above full volume, so quiet tracks such as news
+   * stay as they are and loud songs come down toward them.
+   */
+  function applyVolume() {
+    const s = get();
+    const track = s.queue[s.index];
+    const loudness = s.levelling && track && loudnessOf ? loudnessOf(track.id) : null;
+    const gain = loudness !== null && loudness > 0 ? Math.pow(10, -loudness / 20) : 1;
+    audio.volume = videoEl.volume = Math.max(0, Math.min(1, s.volume * gain));
+  }
+
+  let sleepTimer: ReturnType<typeof setInterval> | undefined;
+  let fading = false;
+
+  /** Time's up: the sound fades out over a few seconds, then playback pauses. */
+  function sleepNow() {
+    if (fading) return;
+    fading = true;
+    clearInterval(sleepTimer);
+    set({ sleep: { endsAt: null, atTrackEnd: false } });
+    const media = activeMedia();
+    const start = media?.volume ?? 0;
+    let step = 0;
+    const steps = 30;
+    const fade = setInterval(() => {
+      step++;
+      if (media) media.volume = Math.max(0, start * (1 - step / steps));
+      if (step < steps) return;
+      clearInterval(fade);
+      fading = false;
+      if (get().status === "playing" || get().status === "loading") get().toggle();
+      applyVolume();
+      toast(getT().player.sleepDone);
+    }, 250);
+  }
+
+  function checkSleep() {
+    const { endsAt } = get().sleep;
+    if (endsAt !== null && Date.now() >= endsAt) sleepNow();
+  }
 
   // Resume, like YouTube's watch history: where each long video was left is kept in the library (and its backups),
   // saved every few seconds while it plays, on pause, when another track starts and at the end.
@@ -239,10 +328,13 @@ export const usePlayer = create<PlayerState>((set, get) => {
       duration: track.duration,
       buffered: 0,
     });
-    media.volume = s.volume;
+    applyVolume();
     media.muted = s.muted;
     const start = (src: string) => {
       media.src = src;
+      // The source is resolved: the speed for its kind, and the loudness now known.
+      applyRate();
+      applyVolume();
       if (autoplay) play(media);
     };
     // The server's proxy URL is known right away; on Android the stream is first resolved on the phone.
@@ -294,6 +386,13 @@ export const usePlayer = create<PlayerState>((set, get) => {
   function onEnded() {
     saveProgress(true);
     const s = get();
+    // Sleep timer set to "end of this track": stop here instead of going on.
+    if (s.sleep.atTrackEnd) {
+      set({ sleep: { endsAt: null, atTrackEnd: false }, status: "paused" });
+      syncPlaybackState();
+      toast(getT().player.sleepDone);
+      return;
+    }
     if (s.repeat === "one") {
       const media = activeMedia();
       if (media) {
@@ -381,6 +480,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (Math.abs(media.currentTime - get().position) >= 0.2) set({ position: media.currentTime });
       syncSystemMedia(); // throttled on the other side
       if (get().status === "playing" && Date.now() - lastProgressSave > PROGRESS_EVERY) saveProgress();
+      checkSleep();
     });
     media.addEventListener("progress", () => {
       if (!isActive() || !media.buffered.length) return;
@@ -426,6 +526,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
     preferVideo: capabilities.video && (saved.preferVideo ?? false),
     quality: saved.quality ?? "sd",
     autoRadio: saved.autoRadio ?? true,
+    speeds: { song: saved.speeds?.song ?? 1, video: saved.speeds?.video ?? 1 },
+    levelling: saved.levelling ?? true,
+    sleep: { endsAt: null, atTrackEnd: false },
 
     playList: (tracks, start = 0) => {
       if (!tracks.length) return;
@@ -551,7 +654,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
 
     setVolume: (v) => {
       const volume = Math.max(0, Math.min(1, v));
-      audio.volume = videoEl.volume = volume;
+      set({ volume });
+      applyVolume();
       const muted = volume === 0 ? true : false;
       audio.muted = videoEl.muted = muted;
       set({ volume, muted });
@@ -596,10 +700,37 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     setAutoRadio: (autoRadio) => set({ autoRadio }),
+
+    setSpeed: (rate) => {
+      const s = get();
+      const kind = speedKind(s.queue[s.index]);
+      set({ speeds: { ...s.speeds, [kind]: Math.min(3, Math.max(0.5, rate)) } });
+      applyRate();
+      syncPositionState();
+    },
+
+    setLevelling: (levelling) => {
+      set({ levelling });
+      applyVolume();
+      applyRate();
+    },
+
+    setSleep: (choice) => {
+      clearInterval(sleepTimer);
+      if (choice === null) set({ sleep: { endsAt: null, atTrackEnd: false } });
+      else if (choice === "track") set({ sleep: { endsAt: null, atTrackEnd: true } });
+      else {
+        set({ sleep: { endsAt: Date.now() + choice * 60_000, atTrackEnd: false } });
+        // Checked on a clock and on every position update (timers slow down in the background; playback doesn't).
+        sleepTimer = setInterval(checkSleep, 1000);
+      }
+      nativeSleep?.(get().sleep.endsAt);
+    },
   };
 });
 
-audio.volume = videoEl.volume = usePlayer.getState().volume;
+// Speed and volume levelling from the start (the store exists now).
+usePlayer.getState().setLevelling(usePlayer.getState().levelling);
 audio.muted = videoEl.muted = usePlayer.getState().muted;
 
 export const selectCurrent = (s: PlayerState): Track | null => s.queue[s.index] ?? null;
@@ -622,6 +753,8 @@ function persist() {
     preferVideo: s.preferVideo,
     quality: s.quality,
     autoRadio: s.autoRadio,
+    speeds: s.speeds,
+    levelling: s.levelling,
   };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -656,8 +789,9 @@ function setMetadata(track: Track) {
  *  reporting a pause between tracks would let Android stop the app in the background. */
 function syncSystemMedia() {
   if (!systemMedia) return;
-  const { status, position, duration } = usePlayer.getState();
-  systemMedia.setState({ playing: status === "playing" || status === "loading", position, duration });
+  const { status, position, duration, speeds, queue, index } = usePlayer.getState();
+  const rate = speeds[speedKind(queue[index])] || 1;
+  systemMedia.setState({ playing: status === "playing" || status === "loading", position, duration, rate });
 }
 
 function syncPlaybackState() {
@@ -673,7 +807,9 @@ function syncPositionState() {
   if (!("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) return;
   if (!Number.isFinite(duration) || duration <= 0) return;
   try {
-    navigator.mediaSession.setPositionState({ duration, position: Math.min(position, duration), playbackRate: 1 });
+    const s = usePlayer.getState();
+    const playbackRate = s.speeds[speedKind(s.queue[s.index])] || 1;
+    navigator.mediaSession.setPositionState({ duration, position: Math.min(position, duration), playbackRate });
   } catch {
     /* some browsers reject transient states */
   }

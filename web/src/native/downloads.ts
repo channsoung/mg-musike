@@ -36,6 +36,8 @@ interface Stored {
   size: number;
   at: number;
   lyrics: Lyrics | null;
+  /** Loudness relative to YouTube's reference (dB), for volume levelling offline. */
+  loudness?: number;
 }
 
 const INDEX = "downloads.json";
@@ -108,6 +110,11 @@ export async function localArtwork(id: string): Promise<string | null> {
 }
 
 /** The saved lyrics of a downloaded track; undefined when it isn't downloaded. */
+/** A downloaded track's loudness (dB, relative to YouTube's reference), saved with it; null when unknown. */
+export function savedLoudness(id: string): number | null {
+  return index[id]?.loudness ?? null;
+}
+
 export async function localLyrics(id: string): Promise<Lyrics | null | undefined> {
   await loaded;
   return index[id] ? index[id].lyrics : undefined;
@@ -123,7 +130,7 @@ function subscribe() {
 
 const cancelled = new Set<string>();
 
-async function fetchAudio(track: Track, onProgress: (p: DownloadProgress) => void): Promise<{ path: string; size: number }> {
+async function fetchAudio(track: Track, onProgress: (p: DownloadProgress) => void): Promise<{ path: string; size: number; loudness?: number }> {
   await subscribe();
   listeners.set(track.id, onProgress);
   try {
@@ -133,7 +140,7 @@ async function fetchAudio(track: Track, onProgress: (p: DownloadProgress) => voi
       const path = `${DIR}/${track.id}.${stream.mime === "audio/webm" ? "webm" : "m4a"}`;
       try {
         const { size } = await Native.download({ id: track.id, url: stream.url, path, ranged: true });
-        return { path, size };
+        return { path, size, loudness: stream.loudness };
       } catch (e) {
         const code = (e as { code?: string }).code ?? "";
         if (cancelled.has(track.id) || code === "CANCELLED") throw new DOMException("Cancelled", "AbortError");
@@ -192,6 +199,7 @@ export const nativeDownloader: Downloader = {
       file: audio.path,
       art: art?.path,
       size: audio.size + (art?.size ?? 0),
+      loudness: audio.loudness,
       at: Date.now(),
       lyrics,
     };

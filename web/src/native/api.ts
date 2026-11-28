@@ -23,11 +23,11 @@ import { HttpError, VIDEO_ID } from "../../../server/src/types";
 import { getLang, getT } from "../i18n";
 import { ApiError, type MusikeApi, type SystemInfo } from "../lib/apiTypes";
 import "./android";
-import { localLyrics, localSource, nativeDownloader } from "./downloads";
+import { localLyrics, localSource, nativeDownloader, savedLoudness } from "./downloads";
 import { media } from "./media";
 import { openNativeVideo } from "./video";
 import { nativeStorage } from "./storage";
-import { forgetUrl, resolveAudio, resolveVideo } from "./streams";
+import { forgetUrl, resolveAudio, resolveVideo, streamLoudness } from "./streams";
 
 // The Android backend: the Musike server's own code (search, genres, artists, albums, library), running on the
 // phone instead of behind HTTP. The build swaps lib/api.ts for this module (see vite.config.ts).
@@ -174,3 +174,6 @@ export const pictureSource =
 
 /** "Show video" on the iPhone: full screen in Apple's own player (native/video.ts). Android uses pictureSource. */
 export const nativeVideo = Capacitor.getPlatform() === "ios" ? openNativeVideo : null;
+
+/** Volume levelling: the loudness of the stream just resolved, or the one saved with a download. */
+export const loudnessOf = (id: string): number | null => streamLoudness(id) ?? savedLoudness(id);

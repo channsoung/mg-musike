@@ -21,6 +21,11 @@ final class MusikeAudio: NSObject, WKScriptMessageHandler {
     private var ticker: Any?
     private var statusObservation: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
+    /// Playback speed chosen in the app (1 = normal); kept across tracks, applied whenever playing.
+    private var rate: Float = 1
+    /// Sleep timer: when to fade out and pause (kept here, since the web view may be paused with the screen locked).
+    private var sleepAt: Date?
+    private var fadeTimer: Timer?
 
     func attach(_ webView: WKWebView?) {
         self.webView = webView
@@ -51,6 +56,11 @@ final class MusikeAudio: NSObject, WKScriptMessageHandler {
             seek(body["to"] as? Double ?? 0)
         case "volume":
             player?.volume = Float(body["value"] as? Double ?? 1)
+        case "sleep":
+            let at = body["at"] as? Double ?? -1
+            sleepAt = at > 0 ? Date(timeIntervalSince1970: at / 1000) : nil
+        case "rate":
+            setRate(Float(body["value"] as? Double ?? 1))
         case "muted":
             player?.isMuted = body["value"] as? Bool ?? false
         default:
@@ -80,6 +90,8 @@ final class MusikeAudio: NSObject, WKScriptMessageHandler {
         knownDuration = Self.knownDurations[link]
         // Keep a visible amount ahead of the playhead, so the buffered part of the progress bar means something.
         newItem.preferredForwardBufferDuration = 30
+        // Faster or slower without the chipmunk effect.
+        newItem.audioTimePitchAlgorithm = .spectral
         ended = false
         let newPlayer = AVPlayer(playerItem: newItem)
         newPlayer.automaticallyWaitsToMinimizeStalling = true
@@ -120,6 +132,32 @@ final class MusikeAudio: NSObject, WKScriptMessageHandler {
                 self.player?.pause()
                 self.emit("ended")
             }
+            if let sleepAt = self.sleepAt, Date() >= sleepAt {
+                self.sleepAt = nil
+                self.fadeOutAndPause()
+            }
+        }
+    }
+
+    /// The sleep timer's end: the sound fades out over a few seconds, then playback pauses.
+    private func fadeOutAndPause() {
+        guard let player, fadeTimer == nil else { return }
+        let start = player.volume
+        var step = 0
+        let steps = 30
+        fadeTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
+            step += 1
+            self.player?.volume = max(0, start * (1 - Float(step) / Float(steps)))
+            guard step >= steps else { return }
+            timer.invalidate()
+            self.fadeTimer = nil
+            self.player?.pause()
+            self.player?.volume = start
+            self.emit("paused")
         }
     }
 
@@ -133,7 +171,15 @@ final class MusikeAudio: NSObject, WKScriptMessageHandler {
         try? session.setCategory(.playback, mode: .default)
         try? session.setActive(true)
         player?.play()
+        // Setting a rate above zero also plays; at 1 it's the same as play().
+        if rate != 1 { player?.rate = rate }
         emit("playing")
+    }
+
+    private func setRate(_ value: Float) {
+        rate = min(max(value, 0.5), 3)
+        // Playing now: change speed straight away. Paused: it applies at the next play.
+        if let player, player.rate > 0 { player.rate = rate }
     }
 
     private func seek(_ to: Double) {

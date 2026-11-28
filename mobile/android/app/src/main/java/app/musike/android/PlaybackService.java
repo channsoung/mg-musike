@@ -56,9 +56,11 @@ public class PlaybackService extends Service {
         /** When positionMs was measured (elapsedRealtime), so the system can keep the clock moving on its own. */
         long positionAt = SystemClock.elapsedRealtime();
         long durationMs;
+        /** Playback speed, so the system moves the position at the right pace. */
+        float rate = 1f;
 
         long currentPositionMs() {
-            return playing ? positionMs + (SystemClock.elapsedRealtime() - positionAt) : positionMs;
+            return playing ? positionMs + Math.round((SystemClock.elapsedRealtime() - positionAt) * rate) : positionMs;
         }
     }
 
@@ -275,7 +277,7 @@ public class PlaybackService extends Service {
             .setState(
                 state.playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
                 state.positionMs,
-                state.playing ? 1f : 0f,
+                state.playing ? state.rate : 0f,
                 state.positionAt
             )
             .build();

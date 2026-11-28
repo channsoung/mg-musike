@@ -96,7 +96,8 @@ final class MusikePlayback: NSObject, WKScriptMessageHandler {
     private func setState(_ body: [String: Any]) {
         let playing = body["playing"] as? Bool ?? false
         nowPlaying[MPNowPlayingInfoPropertyElapsedPlaybackTime] = number(body["position"])
-        nowPlaying[MPNowPlayingInfoPropertyPlaybackRate] = playing ? 1.0 : 0.0
+        let rate = number(body["rate"])
+        nowPlaying[MPNowPlayingInfoPropertyPlaybackRate] = playing ? (rate > 0 ? rate : 1.0) : 0.0
         if number(body["duration"]) > 0 { nowPlaying[MPMediaItemPropertyPlaybackDuration] = number(body["duration"]) }
         if playing { try? AVAudioSession.sharedInstance().setActive(true) }
         publish(state: playing ? .playing : .paused)

@@ -141,3 +141,9 @@ export const pictureSource: ((id: string, height: 360 | 480 | 720) => Promise<st
 
 /** The iPhone app's full-screen video player (native/video.ts); none here. */
 export const nativeVideo: ((track: Track, at: number, closed: (position: number, failed: boolean) => void) => void) | null = null;
+
+/**
+ * How much louder than YouTube's reference a track is (dB), for volume levelling; known on the phones, where the app
+ * reads it with each stream. Not here: the server streams through yt-dlp.
+ */
+export const loudnessOf: ((id: string) => number | null) | null = null;

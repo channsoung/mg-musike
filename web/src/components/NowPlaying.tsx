@@ -31,6 +31,7 @@ import { Description, DescriptionPage } from "./Description";
 import { DownloadButton } from "./DownloadControls";
 import { IconButton } from "./IconButton";
 import { LyricsView } from "./Lyrics";
+import { PlayerExtras } from "./PlayerExtras";
 import { QueueList } from "./Queue";
 import { SLOT, VideoSlot } from "./Video";
 
@@ -200,6 +201,7 @@ function PanelBody({ tab, slot }: { tab: PanelTab; slot: number }) {
       <Stage track={track} slot={slot} />
       <TrackHeading track={track} />
       <ModeSwitch />
+      <PlayerExtras />
       <Description track={track} />
       <button
         type="button"
@@ -418,6 +420,7 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
                   <Scrubber touch />
                   <Transport big />
                   <ModeSwitch className="justify-center" />
+                  <PlayerExtras className="justify-center" />
                 </div>
               </div>
             )}

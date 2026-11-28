@@ -37,6 +37,7 @@ public class MusikePlaybackPlugin extends Plugin {
         Boolean playing = call.getBoolean("playing");
         Double position = call.getDouble("position");
         Double duration = call.getDouble("duration");
+        Double rate = call.getDouble("rate");
         main.post(() -> {
             PlaybackService.NowPlaying state = PlaybackService.state;
             long now = SystemClock.elapsedRealtime();
@@ -51,6 +52,7 @@ public class MusikePlaybackPlugin extends Plugin {
             if (album != null) state.album = album;
             if (artwork != null) state.artwork = artwork;
             if (playing != null) state.playing = playing;
+            if (rate != null && rate > 0) state.rate = rate.floatValue();
             if (duration != null) state.durationMs = Math.max(0, Math.round(duration * 1000));
             else if (title != null) state.durationMs = 0; // a new track, not loaded yet
             PlaybackService.refresh(getContext());

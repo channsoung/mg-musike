@@ -27,6 +27,8 @@ export interface DirectAudio {
    * ordinary YouTube video's plain audio file). `url` stays the file to download.
    */
   play?: string;
+  /** How much louder than YouTube's reference the stream is (dB), for volume levelling. */
+  loudness?: number;
 }
 
 export const validClients = (v: unknown): string[] | null =>
@@ -83,6 +85,7 @@ export async function directAudio(id: string, clients: string[], lang?: Lang, re
         title: info.basic_info?.title ?? "",
         duration: info.basic_info?.duration ?? 0,
         expiresAt: expire || Date.now() + 3 * 3600_000,
+        ...(typeof best.loudness_db === "number" && Number.isFinite(best.loudness_db) ? { loudness: best.loudness_db } : {}),
       };
     } catch (e) {
       reason = (e as Error).message || reason;

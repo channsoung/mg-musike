@@ -1,4 +1,4 @@
-import { DatabaseIcon, PlusIcon, UserCircleIcon } from "@phosphor-icons/react";
+import { PlusIcon, UserCircleIcon } from "@phosphor-icons/react";
 import { Artwork } from "../components/Artwork";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -8,11 +8,9 @@ import { PageHeader } from "../components/Page";
 import { useT } from "../i18n";
 import { paths } from "../lib/routes";
 import type { Track } from "../lib/types";
-import { IconButton } from "../components/IconButton";
 import { useShallow } from "zustand/react/shallow";
 import { formatBytes, useDownloads } from "../stores/downloads";
 import { useLibrary } from "../stores/library";
-import { useUi } from "../stores/ui";
 
 function Entry({ to, name, kind, tracks, sub }: { to: string; name: string; kind: CoverKind; tracks: Track[]; sub: string }) {
   return (
@@ -41,7 +39,7 @@ export default function Library() {
   const downloads = useDownloads(useShallow((s) => ({ available: s.available, entries: s.entries })));
   const downloadList = Object.values(downloads.entries);
   const [creating, setCreating] = useState(false);
-  const setSettingsOpen = useUi((s) => s.setSettingsOpen);
+
   const navigate = useNavigate();
   const t = useT();
 
@@ -50,10 +48,6 @@ export default function Library() {
       <PageHeader
         title={t.nav.library}
         actions={
-          <>
-          <IconButton label={t.library.backup} onClick={() => setSettingsOpen(true)}>
-            <DatabaseIcon size={20} />
-          </IconButton>
           <button
             type="button"
             onClick={() => setCreating(true)}
@@ -62,7 +56,6 @@ export default function Library() {
             <PlusIcon size={18} weight="bold" /> <span className="hidden sm:inline">{t.nav.newPlaylist}</span>
             <span className="sm:hidden">{t.library.newShort}</span>
           </button>
-          </>
         }
       />
 

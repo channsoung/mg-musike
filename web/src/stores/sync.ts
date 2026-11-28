@@ -2,7 +2,12 @@ import { create } from "zustand";
 import { api } from "../lib/api";
 import { supabase } from "../lib/supabase";
 import type { Library } from "../lib/types";
+import { isLang, useI18n } from "../i18n";
+import { usePlayer, type Speeds } from "../player/player";
+import { cleanAppearance, currentAppearance, useAppearance, type Appearance } from "./appearance";
 import { useLibrary } from "./library";
+import { usePicture, type PictureHeight } from "./picture";
+import { useUi } from "./ui";
 
 /**
  * Sync between devices: each account keeps one copy of its library in Supabase (favorites, playlists, history, followed
@@ -54,6 +59,57 @@ const write = (key: string, value: string | null) => {
   }
 };
 
+// Settings travel with the account too (not the volume, which belongs to each device's speaker). They carry their
+// own time: the most recently changed settings win, whichever device they come from.
+
+const SETTINGS_AT_KEY = "musike:settings-at";
+
+interface SyncedSettings {
+  theme: "dark" | "light";
+  lang: string;
+  appearance: Appearance;
+  preferVideo: boolean;
+  quality: "sd" | "hd";
+  autoRadio: boolean;
+  speeds: Speeds;
+  levelling: boolean;
+  picture: { show: boolean; height: PictureHeight };
+}
+
+function currentSettings(): SyncedSettings {
+  const p = usePlayer.getState();
+  const picture = usePicture.getState();
+  return {
+    theme: useUi.getState().theme,
+    lang: useI18n.getState().lang,
+    appearance: currentAppearance(),
+    preferVideo: p.preferVideo,
+    quality: p.quality,
+    autoRadio: p.autoRadio,
+    speeds: p.speeds,
+    levelling: p.levelling,
+    picture: { show: picture.show, height: picture.height },
+  };
+}
+
+function applySettings(s: Partial<SyncedSettings>) {
+  if (s.theme === "dark" || s.theme === "light") useUi.getState().setTheme(s.theme);
+  if (isLang(s.lang)) useI18n.getState().setLang(s.lang);
+  if (s.appearance && typeof s.appearance === "object") useAppearance.getState().set(cleanAppearance(s.appearance));
+  const p = usePlayer.getState();
+  if (typeof s.preferVideo === "boolean" && s.preferVideo !== p.preferVideo) p.setPreferVideo(s.preferVideo);
+  if ((s.quality === "sd" || s.quality === "hd") && s.quality !== p.quality) p.setQuality(s.quality);
+  if (typeof s.autoRadio === "boolean") p.setAutoRadio(s.autoRadio);
+  const ok = (v: unknown): v is number => typeof v === "number" && v >= 0.5 && v <= 3;
+  if (s.speeds && ok(s.speeds.song) && ok(s.speeds.video)) usePlayer.setState({ speeds: { song: s.speeds.song, video: s.speeds.video } });
+  // Also puts the new speeds on the player.
+  usePlayer.getState().setLevelling(typeof s.levelling === "boolean" ? s.levelling : p.levelling);
+  if (s.picture && typeof s.picture.show === "boolean") {
+    if ([360, 480, 720].includes(s.picture.height)) usePicture.setState({ height: s.picture.height });
+    usePicture.getState().setShow(s.picture.show);
+  }
+}
+
 /** True while a library from the cloud is being put in place: those changes aren't edits made here. */
 let applying = false;
 let running = false;
@@ -96,13 +152,27 @@ export const useSync = create<SyncState>((set, get) => {
         write(SEEN_KEY, row.updated_at);
       }
 
+      // Settings changed more recently on another device: use them here too.
+      const remote = row?.data as { settings?: Partial<SyncedSettings>; settingsAt?: number } | undefined;
+      const remoteAt = typeof remote?.settingsAt === "number" ? remote.settingsAt : 0;
+      if (remote?.settings && remoteAt > Number(read(SETTINGS_AT_KEY) ?? 0)) {
+        applying = true;
+        try {
+          applySettings(remote.settings);
+        } finally {
+          applying = false;
+        }
+        write(SETTINGS_AT_KEY, String(remoteAt));
+      }
+
       // Changes made here (or a merge, or no cloud copy yet): send this library up.
       if (!row || dirty || !seen) {
         write(DIRTY_KEY, null);
         const library = await api.library();
+        const data = { ...library, settings: currentSettings(), settingsAt: Number(read(SETTINGS_AT_KEY) ?? 0) };
         const { data: saved, error: saveError } = await supabase
           .from("libraries")
-          .upsert({ user_id: uid, data: library })
+          .upsert({ user_id: uid, data })
           .select("updated_at")
           .single();
         if (saveError) {
@@ -140,6 +210,31 @@ export const useSync = create<SyncState>((set, get) => {
     if (!changed) return;
     write(DIRTY_KEY, "1");
     if (get().email) schedulePush();
+  });
+
+  // A setting changed here: stamp the time (so it wins over older ones elsewhere) and upload it.
+  const settingsChanged = () => {
+    if (applying) return;
+    write(SETTINGS_AT_KEY, String(Date.now()));
+    write(DIRTY_KEY, "1");
+    if (get().email) schedulePush();
+  };
+  useUi.subscribe((next, prev) => next.theme !== prev.theme && settingsChanged());
+  useI18n.subscribe((next, prev) => next.lang !== prev.lang && settingsChanged());
+  // Only real changes count: a store can notify without any value changing (at start, say), and stamping the time
+  // then would make this device's settings beat newer ones from another.
+  const values = (state: object) => JSON.stringify(Object.entries(state).filter(([, v]) => typeof v !== "function"));
+  useAppearance.subscribe((next, prev) => values(next) !== values(prev) && settingsChanged());
+  usePicture.subscribe((next, prev) => (next.show !== prev.show || next.height !== prev.height) && settingsChanged());
+  usePlayer.subscribe((next, prev) => {
+    if (
+      next.speeds !== prev.speeds ||
+      next.levelling !== prev.levelling ||
+      next.preferVideo !== prev.preferVideo ||
+      next.quality !== prev.quality ||
+      next.autoRadio !== prev.autoRadio
+    )
+      settingsChanged();
   });
 
   // Back to the app: pick up what other devices saved meanwhile.

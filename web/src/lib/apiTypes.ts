@@ -62,7 +62,7 @@ export interface Prepared {
 export interface SystemMedia {
   /** `id` lets the platform use a downloaded track's saved cover instead of fetching it. */
   setTrack(track: { id?: string; title: string; artist: string; album: string; artwork: string }): void;
-  setState(state: { playing: boolean; position: number; duration: number }): void;
+  setState(state: { playing: boolean; position: number; duration: number; rate?: number }): void;
   onAction(handler: (action: "play" | "pause" | "next" | "previous" | "seek", position?: number) => void): void;
 }
 
