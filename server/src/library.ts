@@ -1,5 +1,5 @@
 import { msg } from "./i18n.js";
-import { CHANNEL_ID, HttpError, VIDEO_ID, type FollowedChannel, type Library, type Playlist, type Track } from "./types.js";
+import { ALBUM_ID, CHANNEL_ID, HttpError, VIDEO_ID, type FollowedChannel, type Library, type Playlist, type Track } from "./types.js";
 
 // No Node-only imports here: the Android app runs this same module, with its own storage.
 
@@ -58,6 +58,8 @@ export function sanitizeTrack(input: unknown): Track {
     art: url(t.art),
     kind: t.kind === "video" ? "video" : "song",
     ...(typeof t.channelId === "string" && CHANNEL_ID.test(t.channelId) ? { channelId: t.channelId } : {}),
+    ...(typeof t.artistId === "string" && CHANNEL_ID.test(t.artistId) ? { artistId: t.artistId } : {}),
+    ...(typeof t.albumId === "string" && ALBUM_ID.test(t.albumId) ? { albumId: t.albumId } : {}),
   };
 }
 

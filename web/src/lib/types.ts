@@ -9,6 +9,9 @@ export interface Track {
   kind: "song" | "video";
   /** The uploading channel ("UC…"), when known. */
   channelId?: string;
+  /** YouTube Music's artist page and album, when known. */
+  artistId?: string;
+  albumId?: string;
 }
 
 /** A YouTube channel the listener follows (see server/src/channels.ts). */
@@ -124,4 +127,17 @@ export interface VideoDetails {
   channel: string;
   channelId: string;
   views: number | null;
+}
+
+/** An artist in search results (see server/src/browse.ts). */
+export interface ArtistCard {
+  id: string;
+  name: string;
+  info: string;
+  thumb: string;
+}
+
+export interface TrackLinks {
+  artistId: string | null;
+  albumId: string | null;
 }

@@ -9,10 +9,14 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "react-router";
 import { useT } from "../i18n";
 import { cn } from "../lib/format";
+import { linksOf } from "../lib/links";
+import { paths } from "../lib/routes";
+import { toast } from "../stores/ui";
 import type { Track } from "../lib/types";
 import { selectCurrent, usePlayer, useStatusText } from "../player/player";
 import { useUi, type PanelTab } from "../stores/ui";
@@ -76,6 +80,27 @@ function Stage({ track, slot, className }: { track: Track; slot: number; classNa
   );
 }
 
+/** The artist or album name under the title: opens that page (leaving the full-screen player on phones). */
+function NameLink({ track, to, children }: { track: Track; to: "artist" | "album"; children: ReactNode }) {
+  const navigate = useNavigate();
+  const t = useT();
+  return (
+    <button
+      type="button"
+      onClick={() =>
+        void linksOf(track).then((l) => {
+          const id = to === "artist" ? l.artistId : l.albumId;
+          if (id) navigate(to === "artist" ? paths.artist(id) : paths.album(id), { state: { name: children } });
+          else toast(to === "artist" ? t.trackMenu.noArtist : t.trackMenu.noAlbum, "error");
+        })
+      }
+      className="hover:text-fg hover:underline"
+    >
+      {children}
+    </button>
+  );
+}
+
 function TrackHeading({ track, large = false }: { track: Track; large?: boolean }) {
   const statusText = useStatusText();
   const status = usePlayer((s) => s.status);
@@ -86,7 +111,21 @@ function TrackHeading({ track, large = false }: { track: Track; large?: boolean 
           <Marquee text={track.title} />
         </h2>
         <p className={cn("truncate", large ? "text-base" : "text-sm", status === "error" ? "text-danger" : "text-fg-2")}>
-          {statusText ?? [track.artist, track.album].filter(Boolean).join(" · ")}
+          {statusText ?? (
+            <>
+              <NameLink track={track} to="artist">
+                {track.artist}
+              </NameLink>
+              {track.album && (
+                <>
+                  {" · "}
+                  <NameLink track={track} to="album">
+                    {track.album}
+                  </NameLink>
+                </>
+              )}
+            </>
+          )}
         </p>
       </div>
       <FavoriteButton track={track} size={large ? "lg" : "md"} />

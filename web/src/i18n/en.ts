@@ -270,6 +270,10 @@ export const en = {
     addToPlaylist: "Add to playlist",
     removeFromPlaylist: "Remove from this playlist",
     openYoutube: "Open on YouTube",
+    goToAlbum: "Go to album",
+    goToArtist: "Go to artist",
+    noAlbum: "YouTube Music doesn't list an album for this track",
+    noArtist: "YouTube Music doesn't list an artist page for this track",
   },
 
   trackList: {
@@ -304,6 +308,7 @@ export const en = {
       "Search for a song, artist or album. For music videos and live performances, use the Videos tab. You can also paste a YouTube link.",
     exploreGenres: "Browse by genre",
     albums: "Albums",
+    artists: "Artists",
   },
 
   batch: {

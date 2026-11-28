@@ -11,7 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { AlbumGrid } from "../components/AlbumTiles";
+import { AlbumGrid, ArtistGrid } from "../components/AlbumTiles";
 import { Artwork } from "../components/Artwork";
 import { GenrePanel } from "../components/GenrePanel";
 import { EmptyState, PageHeader } from "../components/Page";
@@ -21,7 +21,7 @@ import { api } from "../lib/api";
 import { useT } from "../i18n";
 import { cn } from "../lib/format";
 import { paths } from "../lib/routes";
-import type { AlbumCard, Track } from "../lib/types";
+import type { AlbumCard, ArtistCard, Track } from "../lib/types";
 import { usePlayer } from "../player/player";
 import { parseList } from "./BatchSearch";
 
@@ -55,8 +55,8 @@ function videoIdFromUrl(text: string): string | null {
   }
 }
 
-type Kind = "song" | "video" | "youtube" | "album";
-const KIND_PARAM: Record<Kind, string | null> = { song: null, video: "videos", youtube: "youtube", album: "albums" };
+type Kind = "song" | "video" | "youtube" | "album" | "artist";
+const KIND_PARAM: Record<Kind, string | null> = { song: null, video: "videos", youtube: "youtube", album: "albums", artist: "artists" };
 const kindOf = (param: string | null): Kind =>
   (Object.keys(KIND_PARAM) as Kind[]).find((k) => KIND_PARAM[k] !== null && KIND_PARAM[k] === param) ?? "song";
 
@@ -71,6 +71,7 @@ export default function Search() {
   const [text, setText] = useState(q);
   const [results, setResults] = useState<Track[] | null>(null);
   const [albums, setAlbums] = useState<AlbumCard[] | null>(null);
+  const [artists, setArtists] = useState<ArtistCard[] | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [error, setError] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -113,15 +114,25 @@ export default function Search() {
     if (!q) {
       setResults(null);
       setAlbums(null);
+      setArtists(null);
       setState("idle");
       return;
     }
     const ctrl = new AbortController();
     setState("loading");
+    // Only the list for this tab is shown; the others are cleared.
+    const show = (r: Track[] | null, al: AlbumCard[] | null, ar: ArtistCard[] | null) => {
+      setResults(r);
+      setAlbums(al);
+      setArtists(ar);
+      return (r ?? al ?? ar ?? []).length;
+    };
     const found: Promise<number> =
       kind === "album"
-        ? api.searchAlbums(q, ctrl.signal).then((list) => (setAlbums(list), setResults(null), list.length))
-        : api.search(q, kind, ctrl.signal).then((list) => (setResults(list), setAlbums(null), list.length));
+        ? api.searchAlbums(q, ctrl.signal).then((list) => show(null, list, null))
+        : kind === "artist"
+          ? api.searchArtists(q, ctrl.signal).then((list) => show(null, null, list))
+          : api.search(q, kind, ctrl.signal).then((list) => show(list, null, null));
     found
       .then(() => {
         setState("ok");
@@ -286,6 +297,7 @@ export default function Search() {
               {tab("video", t.search.videos)}
               {tab("youtube", t.search.youtube)}
               {tab("album", t.search.albums)}
+              {tab("artist", t.search.artists)}
             </div>
             <span className="flex-1" />
             <div className="flex items-center gap-1">
@@ -365,6 +377,12 @@ export default function Search() {
 
         {!linkId && state === "ok" && albums && (albums.length ? (
           <AlbumGrid albums={albums} />
+        ) : (
+          <EmptyState icon={<MagnifyingGlassIcon size={28} />} title={t.search.nothingFound} body={t.search.nothingFoundBody(q, t.search.songs)} />
+        ))}
+
+        {!linkId && state === "ok" && artists && (artists.length ? (
+          <ArtistGrid artists={artists} />
         ) : (
           <EmptyState icon={<MagnifyingGlassIcon size={28} />} title={t.search.nothingFound} body={t.search.nothingFoundBody(q, t.search.songs)} />
         ))}

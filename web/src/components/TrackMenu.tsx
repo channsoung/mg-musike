@@ -4,12 +4,14 @@ import {
   DownloadSimpleIcon,
   HeartIcon,
   ListPlusIcon,
+  MicrophoneStageIcon,
   PlayIcon,
   PlaylistIcon,
   QueueIcon,
   RadioIcon,
   TrashIcon,
   UserCircleIcon,
+  VinylRecordIcon,
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -20,7 +22,8 @@ import { cn } from "../lib/format";
 import { usePlayer } from "../player/player";
 import { useNavigate } from "react-router";
 import { paths } from "../lib/routes";
-import type { FollowedChannel, Track } from "../lib/types";
+import { linksOf } from "../lib/links";
+import type { FollowedChannel, Track, TrackLinks } from "../lib/types";
 import { channelOf } from "../stores/channels";
 import { useDownloads, useDownloadState } from "../stores/downloads";
 import { useLibrary } from "../stores/library";
@@ -46,6 +49,33 @@ function Item({ icon, children, onClick, danger }: { icon: ReactNode; children: 
     </button>
   );
 }
+
+/** Go to the track's album and artist page (looked up for tracks saved without them). */
+function MusicItems({ track, done }: { track: Track; done: () => void }) {
+  const t = useT();
+  const navigate = useNavigate();
+  const go = (pick: (l: TrackLinks) => string | null, to: (id: string) => string, missing: string) => () => {
+    done();
+    void linksOf(track).then((l) => {
+      const id = pick(l);
+      if (id) navigate(to(id), { state: { name: pick === pickAlbum ? track.album : track.artist } });
+      else toast(missing, "error");
+    });
+  };
+  return (
+    <>
+      <Item icon={<VinylRecordIcon size={18} />} onClick={go(pickAlbum, paths.album, t.trackMenu.noAlbum)}>
+        {t.trackMenu.goToAlbum}
+      </Item>
+      <Item icon={<MicrophoneStageIcon size={18} />} onClick={go(pickArtist, paths.artist, t.trackMenu.noArtist)}>
+        {t.trackMenu.goToArtist}
+      </Item>
+    </>
+  );
+}
+
+const pickAlbum = (l: TrackLinks) => l.albumId;
+const pickArtist = (l: TrackLinks) => l.artistId;
 
 /** Go to the track's channel, and follow or unfollow it. */
 function ChannelItems({ track, done }: { track: Track; done: () => void }) {
@@ -172,6 +202,7 @@ export function TrackMenu() {
         </Item>
       )}
       <div className="mx-3 my-1 h-px bg-line" />
+      <MusicItems track={menu.track} done={close} />
       <ChannelItems track={menu.track} done={close} />
       <Item
         icon={<ArrowSquareOutIcon size={18} />}

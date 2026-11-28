@@ -1,8 +1,9 @@
 import type { Innertube } from "youtubei.js";
 import { isLang, msg, type Lang } from "./i18n.js";
+import { cleanQuery } from "./lyrics.js";
 import { sized, text, toTrack, withClient } from "./search.js";
 import type { Track } from "./types.js";
-import { HttpError, VIDEO_ID } from "./types.js";
+import { ALBUM_ID, HttpError, VIDEO_ID } from "./types.js";
 
 export interface Genre {
   /** YouTube Music's opaque "params" for the genre page. */
@@ -63,7 +64,7 @@ export interface AlbumPage {
   tracks: Track[];
 }
 
-export const ALBUM_ID = /^MPRE[\w-]{6,60}$/;
+export { ALBUM_ID };
 
 export const GENRE_ID = /^[\w-]{8,120}={0,2}$/;
 export const ARTIST_ID = /^UC[\w-]{22}$/;
@@ -353,6 +354,10 @@ const artistPage = cached(30 * MINUTE, async (key): Promise<ArtistPage> => {
 
 export const artist = (id: string, lang: Lang) => artistPage(keyOf(lang, id));
 
+/** The artist page of a track's first credited artist, when YouTube Music links one. */
+const trackArtistId = (i: any): string | undefined =>
+  (i?.artists ?? []).map((a: any) => a?.channel_id).find((c: unknown) => typeof c === "string" && ARTIST_ID.test(c));
+
 /** An album's tracks in order. Its tracks carry no cover or artist of their own: they get the album's. */
 const albumPage = cached(60 * MINUTE, async (key): Promise<AlbumPage> => {
   const { lang, id } = parseKey(key);
@@ -377,6 +382,8 @@ const albumPage = cached(60 * MINUTE, async (key): Promise<AlbumPage> => {
         thumb: sized(cover.art, 120),
         art: cover.art,
         kind: "song",
+        albumId: id,
+        ...(trackArtistId(i) ?? artistId ? { artistId: trackArtistId(i) ?? artistId! } : {}),
       }),
     );
   if (!title && !tracks.length) throw new HttpError(404, msg("albumNotFound"));
@@ -398,4 +405,47 @@ export const album = (id: string, lang: Lang) => albumPage(keyOf(lang, id));
 export async function searchAlbums(query: string, lang: Lang): Promise<AlbumCard[]> {
   const result: any = await withClient((yt) => yt.music.search(query, { type: "album" }), lang);
   return albumCards(itemsOf(result.contents?.[0]));
+}
+
+export interface ArtistCard {
+  id: string;
+  name: string;
+  /** YouTube Music's own line, in the request's language: "Artist • 157M monthly audience". */
+  info: string;
+  thumb: string;
+}
+
+/** Artists for a search, with their photos. */
+export async function searchArtists(query: string, lang: Lang): Promise<ArtistCard[]> {
+  const result: any = await withClient((yt) => yt.music.search(query, { type: "artist" }), lang);
+  return itemsOf(result.contents?.[0]).flatMap((i: any): ArtistCard[] => {
+    const id = i?.id ?? i?.endpoint?.payload?.browseId;
+    if (typeof id !== "string" || !ARTIST_ID.test(id)) return [];
+    const name = text(i.name) || text(i.title) || text(i.author?.name);
+    const photo = (i.thumbnail?.contents ?? i.thumbnails ?? [])[0]?.url;
+    return name ? [{ id, name, info: text(i.subtitle), thumb: typeof photo === "string" ? sized(photo, 226) : "" }] : [];
+  });
+}
+
+export interface TrackLinks {
+  artistId: string | null;
+  albumId: string | null;
+}
+
+/**
+ * The artist page and album of a track saved without them (before Musike kept them, or a plain YouTube video): its
+ * own entry in a YouTube Music song search, or a song with the same title and artist.
+ */
+export async function trackLinks(id: string, title: string, artist: string, lang: Lang): Promise<TrackLinks> {
+  // A music video's title ("Queen – Bohemian Rhapsody (Official Video)") searched as the song it is.
+  const clean = cleanQuery({ id, title, artist, duration: 0 });
+  const result: any = await withClient((yt) => yt.music.search(`${clean.title} ${clean.artist}`.trim(), { type: "song" }), lang);
+  const songs = (result.contents ?? []).flatMap((s: any) => itemsOf(s)).map((i: any) => toTrack(i, "song")).filter(Boolean) as Track[];
+  const plain = (s: string) => s.toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const firstWord = plain(clean.artist).split(" ")[0] ?? "";
+  const match =
+    songs.find((t) => t.id === id) ??
+    songs.find((t) => plain(t.title) === plain(clean.title) && plain(t.artist).includes(firstWord)) ??
+    null;
+  return { artistId: match?.artistId ?? null, albumId: match?.albumId ?? null };
 }

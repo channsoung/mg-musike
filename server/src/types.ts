@@ -9,6 +9,9 @@ export interface Track {
   kind: "song" | "video";
   /** The uploading channel ("UC…"), when known: lets the app follow it. */
   channelId?: string;
+  /** YouTube Music's artist page ("UC…") and album ("MPRE…"), when known: "Go to artist" and "Go to album". */
+  artistId?: string;
+  albumId?: string;
 }
 
 /** A YouTube channel the listener follows: its newest videos show on Home. */
@@ -42,6 +45,7 @@ import { tr, type Text } from "./i18n.js";
 
 export const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 export const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
+export const ALBUM_ID = /^MPRE[\w-]{6,60}$/;
 
 /** Machine-readable reason so the web app can offer the right fix (e.g. "update yt-dlp"). */
 export type ErrorCode = "tool_missing" | "maybe_outdated" | "bot_check";

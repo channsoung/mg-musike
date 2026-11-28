@@ -11,6 +11,8 @@ import {
   genreArtists,
   genres,
   searchAlbums,
+  searchArtists,
+  trackLinks,
 } from "../../../server/src/browse";
 import { msg, tr, type MsgKey } from "../../../server/src/i18n";
 import { channelFeed } from "../../../server/src/channels";
@@ -85,6 +87,8 @@ export const api: MusikeApi = {
       return albumPage(id, getLang());
     }, signal),
   searchAlbums: (q, signal) => call(() => searchAlbums(q.trim().slice(0, 200), getLang()), signal),
+  searchArtists: (q, signal) => call(() => searchArtists(q.trim().slice(0, 200), getLang()), signal),
+  trackLinks: (t, signal) => call(() => trackLinks(t.id, t.title, t.artist, getLang()), signal),
   videoFor: (t) => call(() => findVideoFor(t.id, t.title, t.artist, t.duration)),
   lyrics: (t, signal) =>
     call(async () => {
