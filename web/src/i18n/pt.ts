@@ -80,6 +80,13 @@ export const pt: Messages = {
     noVideos: "Este canal ainda não tem vídeos para tocar.",
     notFound: "Não foi possível encontrar o canal deste vídeo",
     sub: (n) => count(n, "canal", "canais"),
+    views: (n) => (/\p{L}{2,}/u.test(n) ? n : `${n} visualizações`),
+    tabLatest: "Recentes",
+    tabVideos: "Vídeos",
+    tabLive: "Ao vivo",
+    showList: "Mostrar em lista",
+    showCards: "Mostrar em cartões",
+    refresh: "Atualizar",
   },
 
   downloads: {

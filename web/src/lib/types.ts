@@ -25,10 +25,22 @@ export interface FollowedChannel {
 export interface FeedVideo extends Track {
   published: string;
   age: number;
+  /** "14K", or "". */
+  views: string;
+  tab: "videos" | "live";
+}
+
+/** A channel page's header, as YouTube words it. */
+export interface ChannelAbout {
+  banner: string;
+  handle: string;
+  stats: string[];
+  description: string;
 }
 
 export interface ChannelFeed {
   channel: FollowedChannel;
+  about: ChannelAbout;
   videos: FeedVideo[];
 }
 

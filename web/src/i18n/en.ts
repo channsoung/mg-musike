@@ -85,6 +85,14 @@ export const en = {
     noVideos: "This channel has no videos to play yet.",
     notFound: "Couldn't find this video's channel",
     sub: (n: number) => count(n, "channel", "channels"),
+    // "14K" gets the word; a count YouTube already worded ("1.2M views") is kept as is.
+    views: (n: string) => (/\p{L}{2,}/u.test(n) ? n : `${n} views`),
+    tabLatest: "Latest",
+    tabVideos: "Videos",
+    tabLive: "Live",
+    showList: "Show as a list",
+    showCards: "Show as cards",
+    refresh: "Refresh",
   },
 
   downloads: {

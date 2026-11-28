@@ -13,10 +13,26 @@ export interface FeedVideo extends Track {
   published: string;
   /** Roughly how long ago, in seconds, for sorting. */
   age: number;
+  /** View count as YouTube shortens it ("14K"), or "" when not shown. */
+  views: string;
+  /** The channel tab it comes from: uploads, or finished live streams. */
+  tab: "videos" | "live";
+}
+
+/** What a channel page's header shows, as YouTube words it. */
+export interface ChannelAbout {
+  /** Wide banner image, or "" when the channel has none. */
+  banner: string;
+  /** "@RFI_Km", or "". */
+  handle: string;
+  /** "737K subscribers", "20K videos". */
+  stats: string[];
+  description: string;
 }
 
 export interface ChannelFeed {
   channel: FollowedChannel;
+  about: ChannelAbout;
   videos: FeedVideo[];
 }
 
@@ -51,10 +67,11 @@ function lengthOf(badge: string): number | null {
 }
 
 /** A video from a channel tab, in either of YouTube's shapes (the newer LockupView, or the older Video node). */
-function toFeedVideo(item: any, channel: FollowedChannel): FeedVideo | null {
+function toFeedVideo(item: any, channel: FollowedChannel, tab: FeedVideo["tab"]): FeedVideo | null {
   let id: string | undefined;
   let title = "";
   let published = "";
+  let views = "";
   let duration: number | null = null;
 
   if (item?.type === "LockupView") {
@@ -65,12 +82,15 @@ function toFeedVideo(item: any, channel: FollowedChannel): FeedVideo | null {
       (row.metadata_parts ?? []).map((p: any) => text(p.text)),
     );
     published = parts.find((p) => /\d/.test(p) && /(ago|há|atrás|stream|transmitid)/i.test(p)) ?? parts[parts.length - 1] ?? "";
+    // The other part is the view count ("14K", "1,2 mi de visualizações").
+    views = parts.find((p) => p !== published && /\d/.test(p)) ?? "";
     const badges: string[] = (item.content_image?.overlays ?? []).flatMap((o: any) => (o.badges ?? []).map((b: any) => text(b.text)));
     for (const b of badges) duration ??= lengthOf(b);
   } else {
     id = item?.id ?? item?.video_id;
     title = text(item?.title);
     published = text(item?.published);
+    views = text(item?.short_view_count) || text(item?.view_count);
     duration = item?.duration?.seconds ?? lengthOf(text(item?.length_text)) ?? null;
   }
 
@@ -87,11 +107,32 @@ function toFeedVideo(item: any, channel: FollowedChannel): FeedVideo | null {
     channelId: channel.id,
     published,
     age: ageOf(published),
+    views,
+    tab,
   };
 }
 
-/** The channel's name, avatar and newest videos (both tabs, merged, newest first). */
-export async function channelFeed(id: string, lang?: Lang, limit = 30): Promise<ChannelFeed> {
+/** Banner, handle and stats from the channel's header (YouTube's newer PageHeader, or the older C4 header). */
+function aboutOf(ch: any): ChannelAbout {
+  const header = ch.header?.content ?? ch.header ?? {};
+  const banners: any[] = header.banner?.image ?? header.banner ?? [];
+  const banner = Array.isArray(banners) ? banners[banners.length - 1]?.url : undefined;
+  const rows: string[] = (header.metadata?.metadata_rows ?? []).flatMap((row: any) =>
+    (row.metadata_parts ?? []).map((p: any) => text(p.text)).filter(Boolean),
+  );
+  const handle = rows.find((r) => r.startsWith("@")) ?? text(header.channel_handle);
+  const stats = rows.filter((r) => r !== handle);
+  if (!stats.length) stats.push(...[text(header.subscribers), text(header.videos_count)].filter(Boolean));
+  return {
+    banner: typeof banner === "string" && banner.startsWith("https://") ? banner : "",
+    handle,
+    stats,
+    description: text(ch.metadata?.description).trim(),
+  };
+}
+
+/** The channel's name, avatar, header and newest videos (both tabs, merged, newest first). */
+export async function channelFeed(id: string, lang?: Lang, limit = 60): Promise<ChannelFeed> {
   if (!CHANNEL_ID.test(id)) throw new HttpError(400, msg("invalidChannel"));
   const ch: any = await withClient((yt) => yt.getChannel(id), lang);
   const meta = ch.metadata ?? {};
@@ -104,9 +145,9 @@ export async function channelFeed(id: string, lang?: Lang, limit = 30): Promise<
   ]);
   const seen = new Set<string>();
   const videos: FeedVideo[] = [];
-  for (const tab of tabs) {
+  for (const [index, tab] of tabs.entries()) {
     for (const item of tab?.videos ?? []) {
-      const v = toFeedVideo(item, channel);
+      const v = toFeedVideo(item, channel, index === 0 ? "videos" : "live");
       if (v && !seen.has(v.id)) {
         seen.add(v.id);
         videos.push(v);
@@ -114,5 +155,5 @@ export async function channelFeed(id: string, lang?: Lang, limit = 30): Promise<
     }
   }
   videos.sort((a, b) => a.age - b.age);
-  return { channel, videos: videos.slice(0, limit) };
+  return { channel, about: aboutOf(ch), videos: videos.slice(0, limit) };
 }
