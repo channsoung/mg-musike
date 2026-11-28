@@ -1,0 +1,37 @@
+# Builds the iPhone app on GitHub's macOS machines, so no Mac is needed: Actions → "Build iOS" → Run workflow.
+# The .ipa (Musike-Setup-<version>-iOS.ipa) is attached to the run as an artifact, kept 30 days.
+#
+# It is unsigned on purpose: SideStore, AltStore or Sideloadly sign it with your own (free) Apple ID when installing.
+# It carries the same version as the last Android build (mobile/package.json), so both phones show the same number.
+name: Build iOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @musike/mobile ipa
+      - name: Check the build
+        shell: bash
+        run: |
+          found=$(ls release/*-iOS.ipa 2>/dev/null | wc -l)
+          [ "$found" -eq 1 ] || { echo "::error::Expected 1 .ipa, found $found"; ls -l release; exit 1; }
+          { echo "### iPhone app"; ls -lh release/*-iOS.ipa | awk '{print "- " $NF " (" $5 ")"}'; echo; echo "Download it from **Artifacts** below, unzip, then install with SideStore, AltStore or Sideloadly."; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Musike-iOS
+          path: release/*-iOS.ipa
+          if-no-files-found: error
+          retention-days: 30
