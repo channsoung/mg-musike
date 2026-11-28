@@ -1,4 +1,4 @@
-import { CheckIcon, HeartIcon, PlayIcon, PlaylistIcon, VideoCameraIcon } from "@phosphor-icons/react";
+import { CheckIcon, HeartIcon, ListChecksIcon, PlayIcon, PlaylistIcon, VideoCameraIcon, XIcon } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
@@ -9,6 +9,7 @@ import { useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { Marquee } from "./Marquee";
 import { Equalizer } from "./Brand";
+import { TrackList } from "./TrackList";
 
 export function Check({ on }: { on: boolean }) {
   return (
@@ -84,6 +85,7 @@ export function SelectionBar({
   onToggleAll,
   label,
   className,
+  onDone,
 }: {
   chosen: Track[];
   all: Track[];
@@ -91,6 +93,8 @@ export function SelectionBar({
   onToggleAll: () => void;
   label: ReactNode;
   className?: string;
+  /** Leaves selection mode, where the list has one ("Done"). */
+  onDone?: () => void;
 }) {
   const playList = usePlayer((s) => s.playList);
   const addFavorites = useLibrary((s) => s.addFavorites);
@@ -128,6 +132,17 @@ export function SelectionBar({
         />
         <Action icon={<HeartIcon size={16} />} label={t.common.favorite} disabled={!chosen.length} onClick={() => void addFavorites(chosen)} />
         <Action icon={<PlaylistIcon size={16} />} label={t.common.playlist} disabled={!chosen.length} onClick={() => openAddToPlaylist(chosen)} />
+        {onDone && (
+          <button
+            type="button"
+            onClick={onDone}
+            aria-label={t.selection.done}
+            title={t.selection.done}
+            className="grid size-9 shrink-0 place-items-center rounded-full text-fg-2 hover:bg-surface-3 hover:text-fg"
+          >
+            <XIcon size={18} />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -211,8 +226,36 @@ export function SelectableRow({
   );
 }
 
-/** A plain list of tracks to pick from, with its own selection bar. Remount (via `key`) to reset the selection. */
+/**
+ * A list of tracks (an album, an artist's songs, a genre). Tapping a song plays it, like any other list; "Select" turns
+ * on checkboxes to play, favorite or add several at once, and "Done" goes back. Remount (via `key`) to reset.
+ */
 export function SelectableTrackList({ tracks, numbered }: { tracks: Track[]; numbered?: boolean }) {
+  const [selecting, setSelecting] = useState(false);
+  const t = useT();
+  if (!selecting) {
+    return (
+      <>
+        <div className="flex items-center justify-end border-b border-line px-4 py-1.5 md:px-6">
+          <button
+            type="button"
+            disabled={!tracks.length}
+            onClick={() => setSelecting(true)}
+            className="flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-fg-2 hover:bg-surface-3 hover:text-fg disabled:opacity-40"
+          >
+            <ListChecksIcon size={18} /> {t.selection.choose}
+          </button>
+        </div>
+        <div className="mt-2 px-2 md:px-3">
+          <TrackList tracks={tracks} header={false} showAlbum={false} />
+        </div>
+      </>
+    );
+  }
+  return <SelectingList tracks={tracks} numbered={numbered} onDone={() => setSelecting(false)} />;
+}
+
+function SelectingList({ tracks, numbered, onDone }: { tracks: Track[]; numbered?: boolean; onDone: () => void }) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const playList = usePlayer((s) => s.playList);
   const chosen = tracks.filter((t) => selected.has(t.id));
@@ -234,6 +277,7 @@ export function SelectableTrackList({ tracks, numbered }: { tracks: Track[]; num
         allSelected={allSelected}
         onToggleAll={() => setSelected(allSelected ? new Set() : new Set(tracks.map((t) => t.id)))}
         label={chosen.length ? <SelectedCount n={chosen.length} total={tracks.length} /> : <Short phone={t.selection.all} wide={t.selection.selectAll} />}
+        onDone={onDone}
       />
       <ul className="mt-2 flex flex-col px-2 md:px-3">
         {tracks.map((t, i) => (

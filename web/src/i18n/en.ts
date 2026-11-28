@@ -204,6 +204,7 @@ export const en = {
     nowPlayingPanel: "Now playing panel",
     shortcuts: "Keyboard shortcuts (?)",
     openNowPlaying: (title: string) => `Open Now playing: ${title}`,
+    dismiss: "Close the player (swipe it down)",
     status: {
       findingClip: "Looking for the music video",
       preparingHd: "Preparing HD video",
@@ -346,6 +347,8 @@ export const en = {
   selection: {
     select: (title: string) => `Select ${title}`,
     selectAll: "Select all",
+    choose: "Select",
+    done: "Done",
     all: "All",
     countShort: (n: number, total: number) => `${n} of ${total}`,
     count: (n: number, total: number) => `${n} of ${count(total, "song", "songs")}`,

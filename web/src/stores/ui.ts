@@ -38,6 +38,9 @@ interface UiState {
   settingsOpen: boolean;
   /** Cinema view: the video maximized over everything. */
   theater: boolean;
+  /** The phone's mini player was swiped away (it comes back with the next track that plays). */
+  miniHidden: boolean;
+  setMiniHidden: (hidden: boolean) => void;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
   openPanel: (tab: PanelTab) => void;
@@ -77,6 +80,7 @@ export const useUi = create<UiState>((set, get) => ({
   shortcutsOpen: false,
   settingsOpen: false,
   theater: false,
+  miniHidden: false,
 
   setTheme: (theme) => {
     document.documentElement.dataset.theme = theme;
@@ -133,6 +137,7 @@ export const useUi = create<UiState>((set, get) => ({
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setTheater: (theater) => set({ theater }),
+  setMiniHidden: (miniHidden) => set({ miniHidden }),
 }));
 
 export const toast = (message: string, tone?: Toast["tone"], action?: ToastAction) =>

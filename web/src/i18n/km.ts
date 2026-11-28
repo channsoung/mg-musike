@@ -201,6 +201,7 @@ export const km: Messages = {
     nowPlayingPanel: "ផ្ទាំងកំពុងចាក់",
     shortcuts: "ផ្លូវកាត់ក្ដារចុច (?)",
     openNowPlaying: (title) => `បើកកំពុងចាក់៖ ${title}`,
+    dismiss: "បិទកម្មវិធីចាក់ (អូសចុះក្រោម)",
     status: {
       findingClip: "កំពុងរកវីដេអូចម្រៀង",
       preparingHd: "កំពុងរៀបចំវីដេអូ HD",
@@ -343,6 +344,8 @@ export const km: Messages = {
   selection: {
     select: (title) => `ជ្រើសរើស ${title}`,
     selectAll: "ជ្រើសរើសទាំងអស់",
+    choose: "ជ្រើសរើស",
+    done: "រួចរាល់",
     all: "ទាំងអស់",
     countShort: (n, total) => `${n} ក្នុងចំណោម ${total}`,
     count: (n, total) => `${n} ក្នុងចំណោម ${count(total, "បទចម្រៀង")}`,

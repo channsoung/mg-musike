@@ -1,5 +1,8 @@
-import { BooksIcon, HouseIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { BooksIcon, HouseIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
+import { motion } from "motion/react";
+import { useEffect } from "react";
 import { NavLink, useNavigate } from "react-router";
+import { useUi } from "../stores/ui";
 import { cn } from "../lib/format";
 import { useT } from "../i18n";
 import { NOW_PLAYING_HASH, paths } from "../lib/routes";
@@ -61,13 +64,34 @@ export function MiniPlayer() {
   const status = usePlayer((s) => s.status);
   const statusText = useStatusText();
   const toggle = usePlayer((s) => s.toggle);
+  const hidden = useUi((s) => s.miniHidden);
+  const setHidden = useUi((s) => s.setMiniHidden);
   const t = useT();
   const navigate = useNavigate();
-  if (!track) return null;
+
+  // Swiped away: back as soon as something plays (a new track, or Play from a notification or headphones).
+  const playing = status === "playing";
+  useEffect(() => {
+    if (playing) setHidden(false);
+  }, [playing, track?.id, setHidden]);
+
+  if (!track || hidden) return null;
   const pct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+  const dismiss = () => {
+    if (status === "playing" || status === "loading") toggle();
+    setHidden(true);
+  };
 
   return (
-    <div className="fixed inset-x-2 bottom-[calc(72px+env(safe-area-inset-bottom))] z-20">
+    <motion.div
+      className="fixed inset-x-2 bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 touch-pan-x"
+      drag="y"
+      dragConstraints={{ top: 0, bottom: 0 }}
+      dragElastic={{ top: 0.05, bottom: 0.8 }}
+      onDragEnd={(_, info) => {
+        if (info.offset.y > 40 || info.velocity.y > 500) dismiss();
+      }}
+    >
       <div className="island p-1! shadow-[0_10px_30px_rgb(0_0_0/0.35)]">
         <div className="island-core relative flex h-14 items-center gap-3 overflow-hidden pr-1 pl-1.5">
           <button
@@ -92,11 +116,22 @@ export function MiniPlayer() {
           >
             <PlayPauseIcon size={24} />
           </button>
+          {/* Like YouTube Music: while paused, ✕ puts the player away. */}
+          {!playing && status !== "loading" && (
+            <button
+              type="button"
+              onClick={dismiss}
+              aria-label={t.player.dismiss}
+              className="grid size-10 shrink-0 place-items-center rounded-full text-fg-2 active:scale-90"
+            >
+              <XIcon size={20} />
+            </button>
+          )}
           <span className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-surface-4">
             <span className="block h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
           </span>
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }

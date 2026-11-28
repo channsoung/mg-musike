@@ -42,6 +42,7 @@ export default function App() {
   const navigationType = useNavigationType();
   const isMd = useMediaQuery(MD);
   const panelOpen = useUi((s) => s.panelOpen);
+  const miniHidden = useUi((s) => s.miniHidden);
   const hasTrack = usePlayer((s) => s.queue.length > 0);
   const loadLibrary = useLibrary((s) => s.load);
   const loadSystem = useSystem((s) => s.load);
@@ -118,7 +119,7 @@ export default function App() {
           ref={main}
           className={cn(
             "scroll-area relative min-w-0 flex-1 overflow-y-auto md:rounded-[20px] md:bg-surface-1 md:ring-1 md:ring-line",
-            hasTrack ? "pb-[calc(152px+env(safe-area-inset-bottom))]" : "pb-[calc(88px+env(safe-area-inset-bottom))]",
+            hasTrack && !miniHidden ? "pb-[calc(152px+env(safe-area-inset-bottom))]" : "pb-[calc(88px+env(safe-area-inset-bottom))]",
             "md:pb-0",
           )}
         >
