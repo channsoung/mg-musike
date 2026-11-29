@@ -6,6 +6,7 @@ import {
   ListBulletsIcon,
   MagnifyingGlassIcon,
   PlayIcon,
+  PlaylistIcon,
   WarningCircleIcon,
   XIcon,
 } from "@phosphor-icons/react";
@@ -24,6 +25,8 @@ import { paths } from "../lib/routes";
 import type { AlbumCard, ArtistCard, Track } from "../lib/types";
 import { usePlayer } from "../player/player";
 import { parseList } from "./BatchSearch";
+import { ImportPlaylistDialog } from "../components/ImportPlaylistDialog";
+import { playlistFromLink } from "../lib/playlistLink";
 
 const RECENT_KEY = "musike:recent-searches";
 
@@ -84,6 +87,9 @@ export default function Search() {
   const playTrack = usePlayer((s) => s.playTrack);
 
   const linkId = videoIdFromUrl(text);
+  // A playlist link: offered for import (a watch link inside a playlist gets both).
+  const listLink = playlistFromLink(text);
+  const [importOpen, setImportOpen] = useState(false);
   // "a, b, c" probably means three songs; offer to search each one (titles can have commas, so only offer).
   const listTerms = linkId || !text.includes(",") ? [] : parseList(text);
 
@@ -105,7 +111,7 @@ export default function Search() {
 
   // Search as you type, debounced.
   useEffect(() => {
-    if (linkId || text.trim() === q) return;
+    if (linkId || listLink || text.trim() === q) return;
     const timer = setTimeout(() => setQuery(text), 380);
     return () => clearTimeout(timer);
   }, [text]);
@@ -329,6 +335,25 @@ export default function Search() {
       </div>
 
       <div className="mt-4 px-2 md:px-3">
+        {listLink && (
+          <div className="px-2 pb-3 md:px-3">
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="flex w-full items-center gap-4 rounded-[16px] bg-surface-2 p-3 text-left ring-1 ring-line transition-colors hover:bg-surface-3"
+            >
+              <span className="grid size-12 shrink-0 place-items-center rounded-[12px] bg-accent-soft text-accent-text">
+                <PlaylistIcon size={24} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{t.importPlaylist.pasted}</span>
+                <span className="block text-sm text-fg-2">{t.importPlaylist.pastedBody}</span>
+              </span>
+              <span className="shrink-0 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink">{t.importPlaylist.button}</span>
+            </button>
+            <ImportPlaylistDialog open={importOpen} link={text} onClose={() => setImportOpen(false)} />
+          </div>
+        )}
         {linkId && (
           <div className="px-2 md:px-3">
             {linkTrack === "loading" && <TrackListSkeleton rows={1} />}

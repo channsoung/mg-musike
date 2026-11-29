@@ -1,4 +1,4 @@
-import type { AlbumCard, AlbumPage, ArtistCard, ArtistPage, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { AlbumCard, AlbumPage, ArtistCard, ArtistPage, ImportedPlaylist, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 /**
  * What the app needs from a backend. The web app and the desktop app talk to the Musike server over HTTP
@@ -79,6 +79,8 @@ export interface MusikeApi {
   searchArtists(q: string, signal?: AbortSignal): Promise<ArtistCard[]>;
   /** The artist page and album of a track saved without them. */
   trackLinks(t: Track, signal?: AbortSignal): Promise<TrackLinks>;
+  /** A YouTube playlist from its id, to import. `music`: it came from a YouTube Music link. */
+  youtubePlaylist(id: string, music: boolean, signal?: AbortSignal): Promise<ImportedPlaylist>;
   /** The music video matching a song, or null when YouTube has none. */
   videoFor(t: Track): Promise<Track | null>;
   /** The track's lyrics, synced where a source has them; null when none has any. */

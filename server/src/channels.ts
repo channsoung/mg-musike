@@ -59,7 +59,7 @@ export function ageOf(published: string): number {
 }
 
 /** "1:02:16" → 3736; null for badges that aren't a length ("LIVE", "UPCOMING", "SHORTS"). */
-function lengthOf(badge: string): number | null {
+export function lengthOf(badge: string): number | null {
   if (!/^\d+(:\d{2}){1,2}$/.test(badge.trim())) return null;
   return badge
     .trim()

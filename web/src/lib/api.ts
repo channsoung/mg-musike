@@ -11,7 +11,7 @@ import {
   type SystemJob,
   type SystemMedia,
 } from "./apiTypes";
-import type { AlbumCard, AlbumPage, ArtistCard, ArtistPage, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { AlbumCard, AlbumPage, ArtistCard, ArtistPage, ImportedPlaylist, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 // The HTTP backend: the Musike server (web app, desktop app). The Android build swaps this module for native/api.ts.
 export * from "./apiTypes";
@@ -54,6 +54,8 @@ export const api: MusikeApi = {
     request<{ artists: ArtistCard[] }>(`/api/search/artists?q=${encodeURIComponent(q)}`, { signal }).then((r) => r.artists),
   trackLinks: (t: Track, signal?: AbortSignal) =>
     request<TrackLinks>(`/api/links/${t.id}?${new URLSearchParams({ title: t.title, artist: t.artist })}`, { signal }),
+  youtubePlaylist: (id: string, music: boolean, signal?: AbortSignal) =>
+    request<ImportedPlaylist>(`/api/youtube-playlist?${new URLSearchParams({ list: id, music: music ? "1" : "0" })}`, { signal }),
   /** The music video matching a song, or null when YouTube has none. */
   videoFor: (t: Track) =>
     request<{ track: Track | null }>(

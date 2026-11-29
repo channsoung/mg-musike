@@ -165,3 +165,13 @@ export interface Progress {
   /** When it was last played (ms since 1970). */
   at: number;
 }
+
+/** A YouTube playlist read from its link, ready to import (see server/src/playlists.ts). `total` is how many it has
+ *  when YouTube says, more than `tracks` when it's longer than a Musike playlist keeps (500). */
+export interface ImportedPlaylist {
+  id: string;
+  title: string;
+  author: string;
+  tracks: Track[];
+  total: number | null;
+}

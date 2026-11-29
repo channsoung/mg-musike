@@ -61,6 +61,8 @@ interface PlayerState {
   addToQueue: (track: Track) => void;
   removeAt: (i: number) => void;
   jumpTo: (i: number) => void;
+  /** Loads the current track again from where it is (its source changed, e.g. its download was removed). */
+  restream: () => void;
   clearUpcoming: () => void;
   startRadio: (track: Track) => Promise<void>;
   toggle: () => void;
@@ -593,6 +595,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
     },
 
     jumpTo: (i) => load(i),
+
+    restream: () => {
+      const s = get();
+      if (!s.queue[s.index]) return;
+      load(s.index, { startAt: s.position, autoplay: s.status === "playing" || s.status === "loading" });
+    },
 
     clearUpcoming: () => {
       const s = get();

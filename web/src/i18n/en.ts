@@ -96,6 +96,21 @@ export const en = {
     refresh: "Refresh",
   },
 
+  importPlaylist: {
+    title: "Import a YouTube playlist",
+    button: "Import",
+    body: "Paste the link of a YouTube or YouTube Music playlist. It becomes a playlist here (a copy: later changes on YouTube don't follow).",
+    placeholder: "https://www.youtube.com/playlist?list=…",
+    notALink: "That isn't a playlist link: it should contain list=…",
+    untitled: "Imported playlist",
+    more: (n: number) => `and ${n} more`,
+    partial: (kept: number, total: number) => `Only the first ${kept} of ${total} will be imported (a playlist here holds up to 500).`,
+    import: (n: number) => `Import ${count(n, "track", "tracks")}`,
+    importShort: "Import",
+    pasted: "YouTube playlist",
+    pastedBody: "Import it as a playlist here",
+  },
+
   sync: {
     title: "Account & sync",
     pitch: "Sign in to keep your favorites, playlists, history, followed channels and where you left long videos the same on every device.",

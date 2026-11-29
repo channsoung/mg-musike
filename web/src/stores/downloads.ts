@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { getT } from "../i18n";
 import { downloader, type DownloadEntry } from "../lib/api";
 import type { Track } from "../lib/types";
+import { usePlayer } from "../player/player";
 import { toast } from "./ui";
 
 /**
@@ -114,6 +115,9 @@ export const useDownloads = create<DownloadsState>((set, get) => {
         delete entries[id];
         return { entries };
       });
+      // It was playing from that file: carry on from the same point, streamed.
+      const player = usePlayer.getState();
+      if (player.queue[player.index]?.id === id) player.restream();
     },
 
     removeAll: async () => {

@@ -219,6 +219,7 @@ export const nativeDownloader: Downloader = {
     if (!s) return;
     delete index[id];
     await saveIndex();
-    await removeFiles(s);
+    // A few seconds later: if it was playing, the player first moves over to the stream (stores/downloads.ts).
+    setTimeout(() => void removeFiles(s), 4000);
   },
 };

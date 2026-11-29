@@ -4,6 +4,7 @@ import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import { ALBUM_ID, album, ARTIST_ID, artist, GENRE_ID, genre, genreArtists, genres, searchAlbums, searchArtists, trackLinks } from "./browse.js";
 import { channelFeed } from "./channels.js";
+import { readPlaylist } from "./playlists.js";
 import { config } from "./config.js";
 import * as library from "./library.js";
 import { fileStorage } from "./libraryFile.js";
@@ -77,6 +78,11 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
   app.get("/api/details/:id", async (req) => details(videoId(req.params), langOf(req)));
 
   app.get("/api/channels/:id/feed", async (req) => channelFeed((req.params as { id: string }).id, langOf(req)));
+
+  app.get("/api/youtube-playlist", async (req) => {
+    const { list, music } = req.query as { list?: string; music?: string };
+    return readPlaylist(String(list ?? ""), langOf(req), music === "1");
+  });
 
   app.post("/api/channels", async (req) => ({ channels: await library.followChannel(req.body) }));
 

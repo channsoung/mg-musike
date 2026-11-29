@@ -1,9 +1,10 @@
-import { PlusIcon, UserCircleIcon } from "@phosphor-icons/react";
+import { PlusIcon, UserCircleIcon, YoutubeLogoIcon } from "@phosphor-icons/react";
 import { Artwork } from "../components/Artwork";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Cover, type CoverKind } from "../components/Cover";
 import { NamePlaylistDialog } from "../components/Dialogs";
+import { ImportPlaylistDialog } from "../components/ImportPlaylistDialog";
 import { PageHeader } from "../components/Page";
 import { useT } from "../i18n";
 import { paths } from "../lib/routes";
@@ -39,6 +40,7 @@ export default function Library() {
   const downloads = useDownloads(useShallow((s) => ({ available: s.available, entries: s.entries })));
   const downloadList = Object.values(downloads.entries);
   const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const navigate = useNavigate();
   const t = useT();
@@ -48,16 +50,27 @@ export default function Library() {
       <PageHeader
         title={t.nav.library}
         actions={
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="flex h-10 items-center gap-1.5 rounded-full bg-accent pr-4 pl-3 text-sm font-semibold text-accent-ink transition-transform active:scale-[0.97]"
-          >
-            <PlusIcon size={18} weight="bold" /> <span className="hidden sm:inline">{t.nav.newPlaylist}</span>
-            <span className="sm:hidden">{t.library.newShort}</span>
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => setImporting(true)}
+              title={t.importPlaylist.title}
+              className="flex h-10 items-center gap-1.5 rounded-full bg-surface-3 pr-4 pl-3 text-sm font-medium transition-transform hover:bg-surface-4 active:scale-[0.97]"
+            >
+              <YoutubeLogoIcon size={18} /> {t.importPlaylist.button}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreating(true)}
+              className="flex h-10 items-center gap-1.5 rounded-full bg-accent pr-4 pl-3 text-sm font-semibold text-accent-ink transition-transform active:scale-[0.97]"
+            >
+              <PlusIcon size={18} weight="bold" /> <span className="hidden sm:inline">{t.nav.newPlaylist}</span>
+              <span className="sm:hidden">{t.library.newShort}</span>
+            </button>
+          </>
         }
       />
+      <ImportPlaylistDialog open={importing} onClose={() => setImporting(false)} />
 
       <ul className="grid grid-cols-1 gap-1 px-2 pt-2 md:grid-cols-3 md:gap-2 md:px-4 lg:grid-cols-4 2xl:grid-cols-6">
         <Entry to={paths.favorites} name={t.nav.favorites} kind="favorites" tracks={favorites} sub={t.common.tracks(favorites.length)} />
