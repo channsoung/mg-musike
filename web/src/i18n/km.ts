@@ -131,6 +131,21 @@ export const km: Messages = {
     signOut: "ចាកចេញ",
   },
 
+  history: {
+    title: "ប្រវត្តិ",
+    today: "ថ្ងៃនេះ",
+    yesterday: "ម្សិលមិញ",
+    earlier: "មុននេះ",
+    search: "ស្វែងរកក្នុងប្រវត្តិ",
+    clearSearch: "សម្អាតការស្វែងរក",
+    noMatch: (q) => `គ្មានអ្វីក្នុងប្រវត្តិត្រូវនឹង "${q}" ទេ។`,
+    remove: "លុបចេញពីប្រវត្តិ",
+    clear: "សម្អាតប្រវត្តិ",
+    clearTitle: "សម្អាតប្រវត្តិរបស់អ្នក?",
+    clearBody: "អ្វីៗដែលអ្នកបានចាក់នឹងត្រូវលុបចេញពីប្រវត្តិ នៅលើគ្រប់ឧបករណ៍ដែលបានធ្វើសមកាលកម្ម។ ចំណូលចិត្ត បញ្ជីចាក់ និងការទាញយក នៅដដែល។",
+    clearNow: "សម្អាតប្រវត្តិ",
+  },
+
   downloads: {
     title: "ការទាញយក",
     label: "នៅលើទូរស័ព្ទនេះ",
@@ -270,6 +285,8 @@ export const km: Messages = {
     playsNext: (title) => `"${title}" នឹងចាក់បន្ទាប់`,
     addedToQueue: (title) => `បានបន្ថែម "${title}" ទៅជួរចាក់`,
     startingRadio: (title) => `កំពុងបង្កើតវិទ្យុពី "${title}"`,
+    radioReady: (title) => `វិទ្យុពី "${title}" នឹងចាក់បន្ទាប់`,
+    radio: "វិទ្យុ",
     cantPlay: (title, reason) => `មិនអាចចាក់ "${title}" បានទេ។ ${reason}`,
     aTrack: "បទនេះ",
     browserCantPlay: "កម្មវិធីរុករកមិនអាចចាក់ទម្រង់នេះបានទេ។",

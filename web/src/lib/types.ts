@@ -12,6 +12,8 @@ export interface Track {
   /** YouTube Music's artist page and album, when known. */
   artistId?: string;
   albumId?: string;
+  /** History entries only: when it was last played (ms since 1970). */
+  playedAt?: number;
 }
 
 /** A YouTube channel the listener follows (see server/src/channels.ts). */

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The play/pause button: a filled circle in Musike's green. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33000000">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="#FFC3EC52" />
+        </shape>
+    </item>
+</ripple>

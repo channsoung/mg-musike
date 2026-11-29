@@ -12,6 +12,8 @@ export interface Track {
   /** YouTube Music's artist page ("UC…") and album ("MPRE…"), when known: "Go to artist" and "Go to album". */
   artistId?: string;
   albumId?: string;
+  /** History entries only: when it was last played (ms since 1970). */
+  playedAt?: number;
 }
 
 /** A YouTube channel the listener follows: its newest videos show on Home. */

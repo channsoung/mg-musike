@@ -20,6 +20,8 @@ export interface TrackMenuState {
   x: number;
   y: number;
   playlistId?: string;
+  /** Opened from the History page: offers "Remove from history". */
+  inHistory?: boolean;
 }
 
 type Theme = "dark" | "light";

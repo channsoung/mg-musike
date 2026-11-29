@@ -1,3 +1,4 @@
+import { YTNodes } from "youtubei.js";
 import { msg, type Lang } from "./i18n.js";
 import { sized, text, withClient } from "./search.js";
 import { CHANNEL_ID, HttpError, VIDEO_ID, type FollowedChannel, type Track } from "./types.js";
@@ -157,4 +158,57 @@ export async function channelFeed(id: string, lang?: Lang, limit = 60): Promise<
   }
   videos.sort((a, b) => a.age - b.age);
   return { channel, about: aboutOf(ch), videos: videos.slice(0, limit) };
+}
+
+/** The channel a related-video card credits, from its avatar's link and first line. */
+function creditOf(item: any): FollowedChannel {
+  const tap = item?.metadata?.image?.renderer_context?.command_context?.on_tap;
+  const browseId: unknown = tap?.payload?.browseId ?? tap?.endpoint?.payload?.browseId;
+  const rows: any[] = item?.metadata?.metadata?.metadata_rows ?? [];
+  const name = text(rows[0]?.metadata_parts?.[0]?.text);
+  return { id: typeof browseId === "string" && CHANNEL_ID.test(browseId) ? browseId : "", name, thumb: "" };
+}
+
+/** What YouTube suggests next to a video (its "Up next" column), finished videos only. */
+export async function relatedVideos(id: string, lang?: Lang): Promise<Track[]> {
+  if (!VIDEO_ID.test(id)) throw new HttpError(400, msg("invalidTrack"));
+  const res: any = await withClient((yt) => yt.actions.execute("/next", { videoId: id, parse: true }), lang);
+  const cards: any[] = res.contents_memo?.getType(YTNodes.LockupView) ?? [];
+  const out: Track[] = [];
+  for (const card of cards) {
+    const credit = creditOf(card);
+    const v = toFeedVideo(card, credit, "videos");
+    if (!v || v.id === id) continue;
+    const { published: _p, age: _a, views: _v, tab: _t, ...track } = v;
+    if (!credit.id) delete track.channelId;
+    out.push(track);
+  }
+  return out;
+}
+
+/**
+ * Radio for a video (news, talks, podcasts): YouTube Music's radio is made of songs, so a news video gets the same
+ * channel's newest uploads first (the next RFI broadcast after an RFI broadcast), then what YouTube suggests next to it.
+ */
+export async function videoRadio(id: string, channelId: string | undefined, lang?: Lang): Promise<Track[]> {
+  const [own, related] = await Promise.all([
+    channelId && CHANNEL_ID.test(channelId)
+      ? channelFeed(channelId, lang, 30).then((f) => f.videos.filter((v) => v.tab === "videos" || v.duration > 0), () => [])
+      : Promise.resolve([] as FeedVideo[]),
+    relatedVideos(id, lang).catch(() => [] as Track[]),
+  ]);
+  if (!own.length && !related.length) throw new HttpError(502, msg("radioFailed"));
+  const seen = new Set([id]);
+  const out: Track[] = [];
+  const add = (t: Track) => {
+    if (seen.has(t.id)) return;
+    seen.add(t.id);
+    out.push(t);
+  };
+  for (const v of own.slice(0, 15)) {
+    const { published: _p, age: _a, views: _v, tab: _t, ...track } = v;
+    add(track);
+  }
+  for (const t of related) add(t);
+  return out.slice(0, 40);
 }

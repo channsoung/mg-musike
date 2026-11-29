@@ -69,7 +69,8 @@ export interface SystemMedia {
 export interface MusikeApi {
   search(q: string, type: SearchType, signal?: AbortSignal): Promise<Track[]>;
   suggest(q: string, signal?: AbortSignal): Promise<string[]>;
-  radio(id: string): Promise<Track[]>;
+  /** Tracks to play after this one: YouTube Music radio for songs; for videos, the channel's newest and related videos. */
+  radio(track: Track): Promise<Track[]>;
   genres(): Promise<Genre[]>;
   genre(id: string, signal?: AbortSignal): Promise<GenrePage>;
   genreArtists(id: string, offset: number): Promise<{ artists: GenreArtist[]; hasMore: boolean }>;
@@ -98,6 +99,8 @@ export interface MusikeApi {
   addFavorites(tracks: Track[]): Promise<{ favorites: Track[] }>;
   removeFavorite(id: string): Promise<{ favorites: Track[] }>;
   pushHistory(t: Track): Promise<{ history: Track[] }>;
+  removeFromHistory(id: string): Promise<{ history: Track[] }>;
+  clearHistory(): Promise<{ history: Track[] }>;
   /** Saves how far a long video was played (seconds); a negative position forgets it. */
   saveProgress(t: Track, position: number, duration: number): Promise<{ progress: Record<string, Progress> }>;
   createPlaylist(name: string, tracks?: Track[]): Promise<Playlist>;

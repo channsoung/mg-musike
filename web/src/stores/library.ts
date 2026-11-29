@@ -17,6 +17,8 @@ interface LibraryState extends Library {
   toggleFavorite: (t: Track) => Promise<void>;
   addFavorites: (tracks: Track[]) => Promise<void>;
   recordPlay: (t: Track) => void;
+  removeFromHistory: (id: string) => void;
+  clearHistory: () => void;
   createPlaylist: (name: string, tracks?: Track[]) => Promise<Playlist | null>;
   renamePlaylist: (id: string, name: string) => Promise<void>;
   deletePlaylist: (id: string) => Promise<void>;
@@ -103,8 +105,20 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   },
 
   recordPlay: (track) => {
-    set((s) => ({ history: [track, ...s.history.filter((t) => t.id !== track.id)].slice(0, 60) }));
-    api.pushHistory(track).catch(() => {});
+    const { playedAt: _, ...clean } = track;
+    const entry = { ...clean, playedAt: Date.now() };
+    set((s) => ({ history: [entry, ...s.history.filter((t) => t.id !== track.id)].slice(0, 500) }));
+    api.pushHistory(entry).catch(() => {});
+  },
+
+  removeFromHistory: (id) => {
+    set((s) => ({ history: s.history.filter((t) => t.id !== id) }));
+    api.removeFromHistory(id).catch(() => {});
+  },
+
+  clearHistory: () => {
+    set({ history: [] });
+    api.clearHistory().catch(() => {});
   },
 
   createPlaylist: async (name, tracks = []) => {

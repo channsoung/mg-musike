@@ -3,7 +3,7 @@ import { ALBUM_ID, CHANNEL_ID, HttpError, VIDEO_ID, type FollowedChannel, type L
 
 // No Node-only imports here: the Android app runs this same module, with its own storage.
 
-const HISTORY_LIMIT = 60;
+const HISTORY_LIMIT = 500;
 
 /** Where the library is kept: a file on the server and the desktop app, app storage on Android. */
 export interface LibraryStorage {
@@ -60,6 +60,7 @@ export function sanitizeTrack(input: unknown): Track {
     ...(typeof t.channelId === "string" && CHANNEL_ID.test(t.channelId) ? { channelId: t.channelId } : {}),
     ...(typeof t.artistId === "string" && CHANNEL_ID.test(t.artistId) ? { artistId: t.artistId } : {}),
     ...(typeof t.albumId === "string" && ALBUM_ID.test(t.albumId) ? { albumId: t.albumId } : {}),
+    ...(typeof t.playedAt === "number" && Number.isFinite(t.playedAt) && t.playedAt > 0 ? { playedAt: Math.round(t.playedAt) } : {}),
   };
 }
 
@@ -99,9 +100,34 @@ export async function removeFavorite(id: string): Promise<Track[]> {
 
 export async function pushHistory(track: Track): Promise<Track[]> {
   const lib = await load();
-  lib.history = [track, ...lib.history.filter((t) => t.id !== track.id)].slice(0, HISTORY_LIMIT);
+  const entry = { ...track, playedAt: track.playedAt ?? Date.now() };
+  lib.history = [entry, ...lib.history.filter((t) => t.id !== track.id)].slice(0, HISTORY_LIMIT);
   await persist();
   return lib.history;
+}
+
+export async function removeFromHistory(id: string): Promise<Track[]> {
+  const lib = await load();
+  lib.history = lib.history.filter((t) => t.id !== id);
+  await persist();
+  return lib.history;
+}
+
+export async function clearHistory(): Promise<Track[]> {
+  const lib = await load();
+  lib.history = [];
+  await persist();
+  return lib.history;
+}
+
+/** Newest play first; a track in both copies keeps its latest play. Entries without a time keep their order, last. */
+function mergeHistory(mine: Track[], theirs: Track[]): Track[] {
+  const byId = new Map<string, Track>();
+  for (const t of [...mine, ...theirs]) {
+    const had = byId.get(t.id);
+    if (!had || (t.playedAt ?? 0) > (had.playedAt ?? 0)) byId.set(t.id, t);
+  }
+  return [...byId.values()].sort((a, b) => (b.playedAt ?? 0) - (a.playedAt ?? 0)).slice(0, HISTORY_LIMIT);
 }
 
 // Where long videos were left, for resuming them.
@@ -329,7 +355,7 @@ export async function importLibrary(input: unknown, mode: "merge" | "replace"): 
     }
   }
 
-  lib.history = union(lib.history, incoming.history).list.slice(0, HISTORY_LIMIT);
+  lib.history = mergeHistory(lib.history, incoming.history);
   const followed = new Set((lib.channels ?? []).map((c) => c.id));
   lib.channels = [...(lib.channels ?? []), ...(incoming.channels ?? []).filter((c) => !followed.has(c.id))].slice(0, MAX_CHANNELS);
   // Where videos were left: the most recent of the two wins, video by video.

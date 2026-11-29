@@ -28,6 +28,7 @@ import Artist from "./views/Artist";
 import BatchSearch from "./views/BatchSearch";
 import Channel from "./views/Channel";
 import Collection from "./views/Collection";
+import History from "./views/History";
 import Downloads from "./views/Downloads";
 import Genre from "./views/Genre";
 import Home from "./views/Home";
@@ -137,7 +138,7 @@ export default function App() {
               <Route path="/search/album/:id" element={<Album />} />
               <Route path={paths.library} element={<Library />} />
               <Route path={paths.favorites} element={<Collection kind="favorites" />} />
-              <Route path={paths.history} element={<Collection kind="history" />} />
+              <Route path={paths.history} element={<History />} />
               <Route path={paths.downloads} element={<Downloads />} />
               <Route path="/channel/:id" element={<Channel />} />
               <Route path="/playlist/:id" element={<Collection kind="playlist" />} />

@@ -4,6 +4,7 @@ import type { MsgKey } from "./i18n.js";
 export const km: Record<MsgKey, string> = {
   invalidVideoId: "លេខសម្គាល់វីដេអូមិនត្រឹមត្រូវ។",
   invalidChannel: "ឆានែលមិនត្រឹមត្រូវ។",
+  radioFailed: "រកមិនឃើញវីដេអូដើម្បីចាក់បន្ទាប់ទេ។",
   invalidPlaylistLink: "នេះមិនមែនជាតំណបញ្ជីចាក់ YouTube ទេ។",
   playlistUnavailable: "មិនអាចអានបញ្ជីចាក់នោះបានទេ។ វាប្រហែលជាឯកជន ឬត្រូវបានលុប។",
   emptyQuery: "វាយអ្វីមួយដើម្បីស្វែងរក។",

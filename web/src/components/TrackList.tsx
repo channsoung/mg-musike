@@ -18,10 +18,11 @@ interface RowProps {
   position: number;
   onPlay: () => void;
   playlistId?: string;
+  inHistory?: boolean;
   showAlbum: boolean;
 }
 
-const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, showAlbum }: RowProps) {
+const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, inHistory, showAlbum }: RowProps) {
   const isCurrent = usePlayer((s) => selectCurrent(s)?.id === track.id);
   const isPlaying = usePlayer((s) => s.status === "playing" || s.status === "loading");
   const isFavorite = useLibrary((s) => s.favorites.some((t) => t.id === track.id));
@@ -34,7 +35,7 @@ const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, s
     e.stopPropagation();
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const fromButton = e.type === "click";
-    openMenu({ track, playlistId, x: fromButton ? r.right - 256 : e.clientX, y: fromButton ? r.bottom + 6 : e.clientY });
+    openMenu({ track, playlistId, inHistory, x: fromButton ? r.right - 256 : e.clientX, y: fromButton ? r.bottom + 6 : e.clientY });
   };
 
   return (
@@ -117,12 +118,15 @@ interface ListProps {
   tracks: Track[];
   /** Full list to queue when a row is played, if `tracks` is only a preview of it. */
   context?: Track[];
+  /** Where `tracks` starts within `context`, when it's one section of it. */
+  offset?: number;
   playlistId?: string;
+  inHistory?: boolean;
   showAlbum?: boolean;
   header?: boolean;
 }
 
-export function TrackList({ tracks, context, playlistId, showAlbum: albumWanted = true, header = true }: ListProps) {
+export function TrackList({ tracks, context, offset = 0, playlistId, inHistory, showAlbum: albumWanted = true, header = true }: ListProps) {
   const playList = usePlayer((s) => s.playList);
   const t = useT();
   // Pages ask for the album column where it makes sense; Settings can turn it off everywhere.
@@ -153,10 +157,11 @@ export function TrackList({ tracks, context, playlistId, showAlbum: albumWanted 
           <TrackRow
             key={`${t.id}-${i}`}
             track={t}
-            position={i}
+            position={offset + i}
             playlistId={playlistId}
+            inHistory={inHistory}
             showAlbum={showAlbum}
-            onPlay={() => playList(context ?? tracks, i)}
+            onPlay={() => playList(context ?? tracks, offset + i)}
           />
         ))}
       </ul>

@@ -12,6 +12,7 @@ type Params = Record<string, string | number>;
 const en = {
   invalidVideoId: "Invalid video ID.",
   invalidChannel: "Invalid channel.",
+  radioFailed: "Couldn't find videos to play next.",
   invalidPlaylistLink: "That doesn't look like a YouTube playlist link.",
   playlistUnavailable: "Couldn't read that playlist. It may be private or deleted.",
   emptyQuery: "Type something to search.",

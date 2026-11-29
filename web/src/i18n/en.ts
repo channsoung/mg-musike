@@ -134,6 +134,21 @@ export const en = {
     signOut: "Sign out",
   },
 
+  history: {
+    title: "History",
+    today: "Today",
+    yesterday: "Yesterday",
+    earlier: "Earlier",
+    search: "Search history",
+    clearSearch: "Clear search",
+    noMatch: (q: string) => `Nothing in your history matches "${q}".`,
+    remove: "Remove from history",
+    clear: "Clear history",
+    clearTitle: "Clear your history?",
+    clearBody: "Everything you played is removed from History, on every device you sync. Favorites, playlists and downloads stay.",
+    clearNow: "Clear history",
+  },
+
   downloads: {
     title: "Downloads",
     label: "On this phone",
@@ -273,6 +288,8 @@ export const en = {
     playsNext: (title: string) => `"${title}" plays next`,
     addedToQueue: (title: string) => `"${title}" added to the queue`,
     startingRadio: (title: string) => `Building radio from "${title}"`,
+    radioReady: (title: string) => `Radio from "${title}" is up next`,
+    radio: "Radio",
     cantPlay: (title: string, reason: string) => `Couldn't play "${title}". ${reason}`,
     aTrack: "this track",
     browserCantPlay: "The browser couldn't play this format.",

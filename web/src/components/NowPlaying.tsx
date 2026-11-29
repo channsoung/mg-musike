@@ -420,7 +420,7 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
                   <Scrubber touch />
                   <Transport big />
                   <ModeSwitch className="justify-center" />
-                  <PlayerExtras className="justify-center" />
+                  <PlayerExtras className="justify-center" radio />
                 </div>
               </div>
             )}

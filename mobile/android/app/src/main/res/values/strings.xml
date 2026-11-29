@@ -9,4 +9,6 @@
     <string name="playback_pause">Pause</string>
     <string name="playback_next">Next</string>
     <string name="playback_previous">Previous</string>
+    <string name="widget_description">Play, pause and skip from the home screen</string>
+    <string name="widget_idle">Tap to open</string>
 </resources>

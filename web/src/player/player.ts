@@ -359,7 +359,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     set({ status: "loading", statusText: "fetchingRadio" });
     try {
       const known = new Set(get().queue.map((t) => t.id));
-      const more = (await api.radio(last.id)).filter((t) => !known.has(t.id)).slice(0, 25);
+      const more = (await api.radio(last)).filter((t) => !known.has(t.id)).slice(0, 25);
       if (!more.length) throw new Error("empty");
       set((st) => ({
         queue: [...st.queue, ...more],
@@ -611,8 +611,16 @@ export const usePlayer = create<PlayerState>((set, get) => {
     startRadio: async (track) => {
       toast(getT().player.startingRadio(track.title));
       try {
-        const related = await api.radio(track.id);
-        get().playList([track, ...related.filter((t) => t.id !== track.id)], 0);
+        const related = (await api.radio(track)).filter((t) => t.id !== track.id);
+        const s = get();
+        const current = s.queue[s.index];
+        if (current?.id === track.id) {
+          // Radio from what's playing: it carries on, and the radio replaces everything around it.
+          set({ queue: [current, ...related], index: 0, original: null });
+          toast(getT().player.radioReady(track.title));
+        } else {
+          get().playList([track, ...related], 0);
+        }
       } catch (e) {
         toast((e as Error).message, "error");
       }

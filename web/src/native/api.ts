@@ -15,7 +15,7 @@ import {
   trackLinks,
 } from "../../../server/src/browse";
 import { msg, tr, type MsgKey } from "../../../server/src/i18n";
-import { channelFeed } from "../../../server/src/channels";
+import { channelFeed, videoRadio } from "../../../server/src/channels";
 import { readPlaylist } from "../../../server/src/playlists";
 import * as library from "../../../server/src/library";
 import { lyricsFor } from "../../../server/src/lyrics";
@@ -70,7 +70,7 @@ export const api: MusikeApi = {
       return search(q.trim().slice(0, 200), type, getLang());
     }, signal),
   suggest: (q, signal) => call(() => suggestions(q.trim().slice(0, 100), getLang()).catch(() => []), signal),
-  radio: (id) => call(() => radio(id)),
+  radio: (track) => call(() => (track.kind === "video" ? videoRadio(track.id, track.channelId, getLang()) : radio(track.id))),
   genres: () => call(() => genres(getLang())),
   genre: (id, signal) =>
     call(async () => {
@@ -120,6 +120,8 @@ export const api: MusikeApi = {
   addFavorites: (list) => call(async () => ({ favorites: await library.addFavorites(tracks(list)) })),
   removeFavorite: (id) => call(async () => ({ favorites: await library.removeFavorite(id) })),
   pushHistory: (t) => call(async () => ({ history: await library.pushHistory(library.sanitizeTrack(t)) })),
+  removeFromHistory: (id) => call(async () => ({ history: await library.removeFromHistory(id) })),
+  clearHistory: () => call(async () => ({ history: await library.clearHistory() })),
   saveProgress: (t, position, duration) => call(async () => ({ progress: await library.saveProgress(library.sanitizeTrack(t), position, duration) })),
   createPlaylist: (name, list = []) => call(() => library.createPlaylist(name, tracks(list))),
   renamePlaylist: (id, name) => call(() => library.renamePlaylist(id, name)),

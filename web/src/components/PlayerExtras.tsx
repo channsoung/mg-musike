@@ -1,4 +1,4 @@
-import { CheckIcon, GaugeIcon, MoonIcon } from "@phosphor-icons/react";
+import { CheckIcon, GaugeIcon, MoonIcon, RadioIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
@@ -54,13 +54,15 @@ function useSleepLeft(endsAt: number | null): number | null {
  * Speed and sleep timer, under the player's controls. Speed is kept apart for songs and for videos, so news can run at
  * 1.25× while music plays as it is; the menu says which one it's setting.
  */
-export function PlayerExtras({ className }: { className?: string }) {
+/** Speed and sleep timer pills; with `radio`, also one to start a radio from what's playing (the phone's full player). */
+export function PlayerExtras({ className, radio = false }: { className?: string; radio?: boolean }) {
   const t = useT();
   const track = usePlayer(selectCurrent);
   const speeds = usePlayer((s) => s.speeds);
   const sleep = usePlayer((s) => s.sleep);
   const setSpeed = usePlayer((s) => s.setSpeed);
   const setSleep = usePlayer((s) => s.setSleep);
+  const startRadio = usePlayer((s) => s.startRadio);
   const [menu, setMenu] = useState<"speed" | "sleep" | null>(null);
   const left = useSleepLeft(sleep.endsAt);
 
@@ -77,6 +79,11 @@ export function PlayerExtras({ className }: { className?: string }) {
       <Pill active={sleeping} onClick={() => setMenu("sleep")} label={t.player.sleepTimer}>
         <MoonIcon size={16} weight={sleeping ? "fill" : "regular"} /> {sleepLabel}
       </Pill>
+      {radio && track && (
+        <Pill onClick={() => void startRadio(track)} label={t.nowPlaying.startRadio}>
+          <RadioIcon size={16} /> {t.player.radio}
+        </Pill>
+      )}
 
       <Modal open={menu === "speed"} onClose={() => setMenu(null)} title={t.player.speedFor(kind === "video")}>
         <div role="menu" className="flex flex-col">

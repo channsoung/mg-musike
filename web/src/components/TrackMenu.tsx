@@ -1,6 +1,7 @@
 import {
   ArrowSquareOutIcon,
   BellSimpleIcon,
+  ClockCounterClockwiseIcon,
   DownloadSimpleIcon,
   HeartIcon,
   ListPlusIcon,
@@ -209,6 +210,11 @@ export function TrackMenu() {
           onClick={run(() => void useLibrary.getState().removeFromPlaylist(menu.playlistId!, menu.track.id))}
         >
           {t.trackMenu.removeFromPlaylist}
+        </Item>
+      )}
+      {menu.inHistory && (
+        <Item icon={<ClockCounterClockwiseIcon size={18} />} onClick={run(() => useLibrary.getState().removeFromHistory(menu.track.id))}>
+          {t.history.remove}
         </Item>
       )}
       <div className="mx-3 my-1 h-px bg-line" />

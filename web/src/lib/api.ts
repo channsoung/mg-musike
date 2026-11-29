@@ -41,7 +41,10 @@ export const api: MusikeApi = {
     request<{ tracks: Track[] }>(`/api/search?q=${encodeURIComponent(q)}&type=${type}`, { signal }).then((r) => r.tracks),
   suggest: (q: string, signal?: AbortSignal) =>
     request<{ suggestions: string[] }>(`/api/suggest?q=${encodeURIComponent(q)}`, { signal }).then((r) => r.suggestions),
-  radio: (id: string) => request<{ tracks: Track[] }>(`/api/radio/${id}`).then((r) => r.tracks),
+  radio: (track: Track) =>
+    request<{ tracks: Track[] }>(
+      `/api/radio/${track.id}${track.kind === "video" ? `?video=1${track.channelId ? `&channel=${track.channelId}` : ""}` : ""}`,
+    ).then((r) => r.tracks),
   genres: () => request<{ genres: Genre[] }>("/api/genres").then((r) => r.genres),
   genre: (id: string, signal?: AbortSignal) => request<GenrePage>(`/api/genres/${encodeURIComponent(id)}`, { signal }),
   genreArtists: (id: string, offset: number) =>
@@ -81,6 +84,8 @@ export const api: MusikeApi = {
   addFavorites: (tracks: Track[]) => request<{ favorites: Track[] }>("/api/favorites", { method: "POST", json: { tracks } }),
   removeFavorite: (id: string) => request<{ favorites: Track[] }>(`/api/favorites/${id}`, { method: "DELETE" }),
   pushHistory: (t: Track) => request<{ history: Track[] }>("/api/history", { method: "POST", json: t }),
+  removeFromHistory: (id: string) => request<{ history: Track[] }>(`/api/history/${id}`, { method: "DELETE" }),
+  clearHistory: () => request<{ history: Track[] }>("/api/history", { method: "DELETE" }),
   saveProgress: (t: Track, position: number, duration: number) =>
     request<{ progress: Record<string, Progress> }>(`/api/progress/${t.id}`, { method: "PUT", json: { track: t, position, duration } }),
   createPlaylist: (name: string, tracks: Track[] = []) =>

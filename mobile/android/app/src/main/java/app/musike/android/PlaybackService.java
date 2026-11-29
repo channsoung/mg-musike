@@ -89,6 +89,7 @@ public class PlaybackService extends Service {
             instance.render();
             return;
         }
+        MusikeWidget.update(context, state, null);
         if (!state.playing) return;
         Intent intent = new Intent(context, PlaybackService.class);
         try {
@@ -197,6 +198,8 @@ public class PlaybackService extends Service {
     @Override
     public void onDestroy() {
         instance = null;
+        // While the app runs the widget keeps the last track; once the app is gone it goes back to "Tap to open".
+        MusikeWidget.update(this, listener != null ? state : null, null);
         releaseWakeLock();
         setNoisyReceiver(false);
         session.setActive(false);
@@ -219,6 +222,7 @@ public class PlaybackService extends Service {
         loadArtwork(state.artwork);
         session.setMetadata(metadata());
         session.setPlaybackState(playbackState());
+        MusikeWidget.update(this, state, artwork);
         Notification notification = buildNotification();
         if (state.playing) {
             // Renewed by every progress report from the app; lapses if the app stops reporting.

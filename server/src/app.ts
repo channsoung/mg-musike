@@ -3,7 +3,7 @@ import { createServer } from "node:net";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
 import { ALBUM_ID, album, ARTIST_ID, artist, GENRE_ID, genre, genreArtists, genres, searchAlbums, searchArtists, trackLinks } from "./browse.js";
-import { channelFeed } from "./channels.js";
+import { channelFeed, videoRadio } from "./channels.js";
 import { readPlaylist } from "./playlists.js";
 import { config } from "./config.js";
 import * as library from "./library.js";
@@ -110,7 +110,11 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
     return { suggestions: await suggestions(q.trim().slice(0, 100), langOf(req)).catch(() => []) };
   });
 
-  app.get("/api/radio/:id", async (req) => ({ tracks: await radio(videoId(req.params)) }));
+  app.get("/api/radio/:id", async (req) => {
+    const { video, channel } = (req.query ?? {}) as { video?: string; channel?: string };
+    const id = videoId(req.params);
+    return { tracks: video ? await videoRadio(id, channel, langOf(req)) : await radio(id) };
+  });
 
   // Browse by genre: genre → its artists or all its songs → an artist's top songs
 
@@ -216,6 +220,8 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
   app.delete("/api/favorites/:id", async (req) => ({ favorites: await library.removeFavorite(videoId(req.params)) }));
 
   app.post("/api/history", async (req) => ({ history: await library.pushHistory(library.sanitizeTrack(req.body)) }));
+  app.delete("/api/history/:id", async (req) => ({ history: await library.removeFromHistory(videoId(req.params)) }));
+  app.delete("/api/history", async () => ({ history: await library.clearHistory() }));
 
   app.put("/api/progress/:id", async (req) => {
     const { track, position, duration } = (req.body ?? {}) as { track?: unknown; position?: unknown; duration?: unknown };
