@@ -20,11 +20,12 @@ import { formatBytes, useDownloads, type Pending } from "../stores/downloads";
 /** A download that's waiting, running or failed, with a way to cancel or retry it. */
 function PendingRow({ item }: { item: Pending }) {
   const t = useT();
-  const { cancel, download } = useDownloads.getState();
+  const { cancel, pause, resume } = useDownloads.getState();
   const percent = item.progress === null ? null : Math.round(item.progress * 100);
+  const paused = item.status === "paused";
   return (
-    <li className="flex items-center gap-3 rounded-xl px-2 py-1.5">
-      <Artwork src={item.track.thumb} className="size-11 rounded-[10px]" />
+    <li className="flex items-center gap-1 rounded-xl py-1.5 pr-1 pl-2">
+      <Artwork src={item.track.thumb} className="mr-2 size-11 rounded-[10px]" />
       <div className="min-w-0 flex-1">
         <Marquee text={item.track.title} className="text-[15px] leading-tight font-medium" />
         <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-fg-2">
@@ -34,21 +35,28 @@ function PendingRow({ item }: { item: Pending }) {
             </>
           ) : (
             <>
-              <ProgressRing progress={item.progress} size={13} />
-              {item.status === "queued" ? t.downloads.queuedShort : t.downloads.downloading(percent)}
+              <ProgressRing progress={item.progress} size={13} paused={paused} />
+              {paused ? t.downloads.pausedAt(percent) : item.status === "queued" ? t.downloads.queuedShort : t.downloads.downloading(percent)}
             </>
           )}
         </p>
       </div>
       {item.status === "error" ? (
-        <IconButton label={t.downloads.download} onClick={() => download([item.track])}>
+        <IconButton label={t.downloads.download} onClick={() => resume(item.track.id)}>
           <ArrowCircleDownIcon size={20} />
         </IconButton>
+      ) : paused ? (
+        <IconButton label={t.downloads.resume} onClick={() => resume(item.track.id)} className="text-accent-text">
+          <PlayIcon size={18} weight="fill" />
+        </IconButton>
       ) : (
-        <IconButton label={t.downloads.cancel} onClick={() => cancel(item.track.id)}>
-          <XIcon size={18} />
+        <IconButton label={t.downloads.pause} onClick={() => pause(item.track.id)}>
+          <PauseIcon size={18} weight="fill" />
         </IconButton>
       )}
+      <IconButton label={t.downloads.cancel} onClick={() => cancel(item.track.id)}>
+        <XIcon size={18} />
+      </IconButton>
     </li>
   );
 }

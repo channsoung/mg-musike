@@ -132,6 +132,9 @@ export interface DownloadProgress {
 export interface Downloader {
   list(): Promise<DownloadEntry[]>;
   download(track: Track, onProgress: (p: DownloadProgress) => void): Promise<DownloadEntry>;
+  /** Stops and throws away what was downloaded so far. */
   cancel(id: string): void;
+  /** Stops, keeping what was downloaded so far: downloading it again carries on from there. */
+  pause(id: string): void;
   remove(id: string): Promise<void>;
 }

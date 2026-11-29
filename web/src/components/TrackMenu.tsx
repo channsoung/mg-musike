@@ -12,6 +12,7 @@ import {
   TrashIcon,
   UserCircleIcon,
   VinylRecordIcon,
+  XIcon,
 } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -105,7 +106,7 @@ function ChannelItems({ track, done }: { track: Track; done: () => void }) {
 function DownloadItem({ track, done }: { track: Track; done: () => void }) {
   const t = useT();
   const state = useDownloadState(track.id);
-  const { download, cancel, remove } = useDownloads.getState();
+  const { download, pause, resume, cancel, remove } = useDownloads.getState();
   if (state === "done") {
     return (
       <Item icon={<TrashIcon size={18} />} onClick={() => (void remove(track.id), done())}>
@@ -115,13 +116,22 @@ function DownloadItem({ track, done }: { track: Track; done: () => void }) {
   }
   if (state && state.status !== "error") {
     const percent = state.progress === null ? null : Math.round(state.progress * 100);
+    const paused = state.status === "paused";
     return (
-      <Item icon={<ProgressRing progress={state.progress} />} onClick={() => (cancel(track.id), done())}>
-        <span className="flex flex-col">
-          {state.status === "queued" ? t.downloads.queuedShort : t.downloads.downloading(percent)}
-          <span className="text-xs text-fg-3">{t.downloads.cancel}</span>
-        </span>
-      </Item>
+      <>
+        <Item
+          icon={<ProgressRing progress={state.progress} glyph={paused ? "play" : "pause"} paused={paused} />}
+          onClick={() => ((paused ? resume : pause)(track.id), done())}
+        >
+          <span className="flex flex-col">
+            {paused ? t.downloads.pausedAt(percent) : state.status === "queued" ? t.downloads.queuedShort : t.downloads.downloading(percent)}
+            <span className="text-xs text-fg-3">{paused ? t.downloads.resume : t.downloads.pause}</span>
+          </span>
+        </Item>
+        <Item icon={<XIcon size={18} />} onClick={() => (cancel(track.id), done())}>
+          {t.downloads.cancel}
+        </Item>
+      </>
     );
   }
   return (

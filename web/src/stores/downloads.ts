@@ -13,10 +13,23 @@ const PARALLEL = 1;
 const PAUSE_MS = 1500;
 
 export interface Pending {
-  status: "queued" | "downloading" | "error";
+  /** Paused downloads keep what they got so far and carry on from there when resumed. */
+  status: "queued" | "downloading" | "paused" | "error";
   /** 0 to 1, or null while the size is unknown. */
   progress: number | null;
   track: Track;
+}
+
+/** Paused downloads (with how far they got), kept across restarts so they can be resumed later. */
+const PAUSED_KEY = "musike:downloads-paused";
+
+function readPaused(): Pending[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(PAUSED_KEY) ?? "[]") as Pending[];
+    return Array.isArray(list) ? list.filter((p) => p?.track?.id).map((p) => ({ ...p, status: "paused" as const })) : [];
+  } catch {
+    return [];
+  }
 }
 
 interface DownloadsState {
@@ -28,6 +41,11 @@ interface DownloadsState {
   load: () => Promise<void>;
   /** Queues the tracks that aren't downloaded or downloading yet. */
   download: (tracks: Track[]) => void;
+  /** Stops, keeping what was downloaded so far. */
+  pause: (id: string) => void;
+  /** Carries on a paused (or failed) download from where it stopped. */
+  resume: (id: string) => void;
+  /** Stops and throws away what was downloaded so far. */
   cancel: (id: string) => void;
   remove: (id: string) => Promise<void>;
   removeAll: () => Promise<void>;
@@ -37,17 +55,30 @@ const queue: Track[] = [];
 let active = 0;
 
 export const useDownloads = create<DownloadsState>((set, get) => {
-  const setPending = (id: string, p: Pending | null) =>
+  const setPending = (id: string, p: Pending | null) => {
+    const was = get().pending[id]?.status;
     set((s) => {
       const pending = { ...s.pending };
       if (p) pending[id] = p;
       else delete pending[id];
       return { pending };
     });
+    if (was === "paused" || p?.status === "paused") savePaused();
+  };
+
+  function savePaused() {
+    const paused = Object.values(get().pending).filter((p) => p.status === "paused");
+    try {
+      localStorage.setItem(PAUSED_KEY, JSON.stringify(paused));
+    } catch {
+      /* storage unavailable: paused downloads are forgotten on restart (their partial files still resume) */
+    }
+  }
 
   async function run(track: Track) {
     active++;
-    setPending(track.id, { status: "downloading", progress: null, track });
+    // A resumed download starts from where it was, so it shows that much at once.
+    setPending(track.id, { status: "downloading", progress: get().pending[track.id]?.progress ?? null, track });
     try {
       const entry = await downloader!.download(track, ({ done, total }) => {
         if (get().pending[track.id]?.status === "downloading") {
@@ -57,7 +88,9 @@ export const useDownloads = create<DownloadsState>((set, get) => {
       set((s) => ({ entries: { ...s.entries, [track.id]: entry } }));
       setPending(track.id, null);
     } catch (e) {
-      if ((e as Error).name === "AbortError") setPending(track.id, null);
+      const name = (e as Error).name;
+      if (name === "PausedError") setPending(track.id, { status: "paused", progress: get().pending[track.id]?.progress ?? null, track });
+      else if (name === "AbortError") setPending(track.id, null);
       else {
         setPending(track.id, { status: "error", progress: null, track });
         toast(getT().downloads.failed(track.title), "error");
@@ -82,7 +115,10 @@ export const useDownloads = create<DownloadsState>((set, get) => {
     load: async () => {
       if (!downloader) return;
       const list = await downloader.list().catch(() => [] as DownloadEntry[]);
-      set({ entries: Object.fromEntries(list.map((e) => [e.track.id, e])), ready: true });
+      const entries = Object.fromEntries(list.map((e) => [e.track.id, e]));
+      // Downloads paused before the app was closed, waiting to be resumed.
+      const pending = Object.fromEntries(readPaused().filter((p) => !entries[p.track.id]).map((p) => [p.track.id, p]));
+      set({ entries, pending: { ...pending, ...get().pending }, ready: true });
     },
 
     download: (tracks) => {
@@ -98,6 +134,25 @@ export const useDownloads = create<DownloadsState>((set, get) => {
       }
       if (fresh.length > 1) toast(getT().downloads.queued(fresh.length));
       pump();
+    },
+
+    pause: (id) => {
+      const p = get().pending[id];
+      if (!p || p.status === "paused") return;
+      const at = queue.findIndex((t) => t.id === id);
+      if (at >= 0) {
+        // Still waiting its turn: nothing to stop, just take it out of the line.
+        queue.splice(at, 1);
+        setPending(id, { ...p, status: "paused" });
+      } else if (p.status === "downloading") {
+        // The running download stops and reports itself paused (see run()).
+        downloader?.pause(id);
+      }
+    },
+
+    resume: (id) => {
+      const p = get().pending[id];
+      if (p) get().download([p.track]);
     },
 
     cancel: (id) => {

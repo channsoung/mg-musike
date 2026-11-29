@@ -20,7 +20,8 @@ import { forgetUrl, resolveAudio } from "./streams";
 
 interface DownloadPlugin {
   download(options: { id: string; url: string; path: string; ranged?: boolean }): Promise<{ size: number }>;
-  cancel(options: { id: string }): Promise<void>;
+  /** keep: true pauses (the partial file stays, to resume later); otherwise the download is discarded. */
+  cancel(options: { id: string; keep?: boolean }): Promise<void>;
   addListener(
     event: "progress",
     fn: (e: { id: string; done: number; total: number }) => void,
@@ -129,6 +130,9 @@ function subscribe() {
 }
 
 const cancelled = new Set<string>();
+const paused = new Set<string>();
+/** The error name of a download that was paused (not failed, not cancelled). */
+export const PAUSED = "PausedError";
 
 async function fetchAudio(track: Track, onProgress: (p: DownloadProgress) => void): Promise<{ path: string; size: number; loudness?: number }> {
   await subscribe();
@@ -137,12 +141,15 @@ async function fetchAudio(track: Track, onProgress: (p: DownloadProgress) => voi
     // A link can expire or be refused partway through; a fresh one resumes from the bytes already saved.
     for (let attempt = 0; ; attempt++) {
       const stream = await resolveAudio(track.id);
+      // Paused while its address was being looked up: the native side never started, so stop here.
+      if (paused.has(track.id)) throw new DOMException("Paused", PAUSED);
       const path = `${DIR}/${track.id}.${stream.mime === "audio/webm" ? "webm" : "m4a"}`;
       try {
         const { size } = await Native.download({ id: track.id, url: stream.url, path, ranged: true });
         return { path, size, loudness: stream.loudness };
       } catch (e) {
         const code = (e as { code?: string }).code ?? "";
+        if (code === "PAUSED" || paused.has(track.id)) throw new DOMException("Paused", PAUSED);
         if (cancelled.has(track.id) || code === "CANCELLED") throw new DOMException("Cancelled", "AbortError");
         if (attempt >= 2 || !code.startsWith("HTTP_4")) throw e;
         forgetUrl(stream.url);
@@ -181,6 +188,7 @@ export const nativeDownloader: Downloader = {
   async download(track, onProgress) {
     await loaded;
     cancelled.delete(track.id);
+    paused.delete(track.id);
     const existing = index[track.id];
     if (existing) return entryOf(existing);
     const audio = await fetchAudio(track, onProgress);
@@ -210,7 +218,15 @@ export const nativeDownloader: Downloader = {
 
   cancel(id) {
     cancelled.add(id);
+    paused.delete(id);
     void Native.cancel({ id });
+    // A paused download has nothing running to cancel, only its partial file to throw away.
+    for (const ext of ["m4a", "webm"]) void Filesystem.deleteFile({ path: `${DIR}/${id}.${ext}.part`, ...data }).catch(() => {});
+  },
+
+  pause(id) {
+    paused.add(id);
+    void Native.cancel({ id, keep: true });
   },
 
   async remove(id) {

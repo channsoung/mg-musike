@@ -69,8 +69,13 @@ public class MusikeDownloadPlugin: CAPPlugin, CAPBridgedPlugin {
             } catch Failure.http(let status) {
                 call.reject("HTTP \(status)", "HTTP_\(status)")
             } catch Failure.cancelled {
-                try? FileManager.default.removeItem(at: part)
-                call.reject("Cancelled", "CANCELLED")
+                // Paused: the bytes so far stay, and the next download of this file carries on from them.
+                if await state.wasPaused(id) {
+                    call.reject("Paused", "PAUSED")
+                } else {
+                    try? FileManager.default.removeItem(at: part)
+                    call.reject("Cancelled", "CANCELLED")
+                }
             } catch {
                 call.reject(error.localizedDescription, "IO")
             }
@@ -78,10 +83,12 @@ public class MusikeDownloadPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Stops a download. With keep: true it's a pause (the partial file stays, to resume); otherwise it's discarded.
     @objc func cancel(_ call: CAPPluginCall) {
         let id = call.getString("id") ?? ""
+        let keep = call.getBool("keep") ?? false
         Task {
-            await state.cancel(id)
+            await state.cancel(id, keep: keep)
             call.resolve()
         }
     }
@@ -172,9 +179,21 @@ public class MusikeDownloadPlugin: CAPPlugin, CAPBridgedPlugin {
 /// Which downloads were cancelled, shared safely between the requests running at the same time.
 private actor DownloadState {
     private var cancelled = Set<String>()
+    /// Stopped to be resumed later: their partial files stay.
+    private var paused = Set<String>()
 
-    func start(_ id: String) { cancelled.remove(id) }
-    func cancel(_ id: String) { cancelled.insert(id) }
-    func finish(_ id: String) { cancelled.remove(id) }
+    func start(_ id: String) {
+        cancelled.remove(id)
+        paused.remove(id)
+    }
+    func cancel(_ id: String, keep: Bool) {
+        cancelled.insert(id)
+        if keep { paused.insert(id) } else { paused.remove(id) }
+    }
+    func finish(_ id: String) {
+        cancelled.remove(id)
+        paused.remove(id)
+    }
     func isCancelled(_ id: String) -> Bool { cancelled.contains(id) }
+    func wasPaused(_ id: String) -> Bool { paused.contains(id) }
 }

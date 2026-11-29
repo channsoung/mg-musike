@@ -37,6 +37,8 @@ public class MusikeDownloadPlugin extends Plugin {
 
     private final ExecutorService pool = Executors.newFixedThreadPool(2);
     private final Map<String, AtomicBoolean> running = new ConcurrentHashMap<>();
+    /** Downloads stopped with keep: true, whose partial file stays for resuming. */
+    private final java.util.Set<String> paused = ConcurrentHashMap.newKeySet();
 
     private static final class HttpStatus extends IOException {
         final int status;
@@ -81,21 +83,31 @@ public class MusikeDownloadPlugin extends Plugin {
             } catch (HttpStatus e) {
                 call.reject(e.getMessage(), "HTTP_" + e.status);
             } catch (Cancelled e) {
-                part.delete();
-                call.reject("Cancelled", "CANCELLED");
+                // Paused: the bytes so far stay, and the next download of this file carries on from them.
+                if (paused.remove(id)) {
+                    call.reject("Paused", "PAUSED");
+                } else {
+                    part.delete();
+                    call.reject("Cancelled", "CANCELLED");
+                }
             } catch (Exception e) {
                 call.reject(e.getMessage() != null ? e.getMessage() : e.toString(), "IO");
             } finally {
                 running.remove(id);
+                paused.remove(id);
             }
         });
     }
 
+    /** Stops a download. With keep: true it's a pause (the partial file stays, to resume); otherwise it's discarded. */
     @PluginMethod
     public void cancel(PluginCall call) {
         String id = call.getString("id");
         AtomicBoolean flag = id != null ? running.get(id) : null;
-        if (flag != null) flag.set(true);
+        if (flag != null) {
+            if (Boolean.TRUE.equals(call.getBoolean("keep", false))) paused.add(id);
+            flag.set(true);
+        }
         call.resolve();
     }
 
