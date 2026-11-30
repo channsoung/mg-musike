@@ -15,6 +15,7 @@ import { langOf, msg, tr } from "./i18n.js";
 import { presentJob, startJob, systemInfo, type Channel } from "./system.js";
 import { refreshTools, type Tools } from "./tools.js";
 import { HttpError, VIDEO_ID } from "./types.js";
+import { identify } from "./identify.js";
 import { downloadHd, pruneCache, resolveStreams } from "./ytdlp.js";
 
 function videoId(params: unknown): string {
@@ -108,6 +109,11 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
     const { q } = req.query as { q?: string };
     if (!q?.trim()) return { suggestions: [] };
     return { suggestions: await suggestions(q.trim().slice(0, 100), langOf(req)).catch(() => []) };
+  });
+
+  app.post("/api/identify", async (req) => {
+    const { uri, sampleMs } = (req.body ?? {}) as { uri?: unknown; sampleMs?: unknown };
+    return { song: await identify(String(uri ?? ""), Number(sampleMs) || 0) };
   });
 
   app.get("/api/radio/:id", async (req) => {

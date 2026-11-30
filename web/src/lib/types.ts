@@ -16,6 +16,17 @@ export interface Track {
   playedAt?: number;
 }
 
+/** A song recognised from the microphone (see server/src/identify.ts). */
+export interface IdentifiedSong {
+  title: string;
+  artist: string;
+  album?: string;
+  year?: string;
+  genre?: string;
+  cover: string;
+  url?: string;
+}
+
 /** A YouTube channel the listener follows (see server/src/channels.ts). */
 export interface FollowedChannel {
   id: string;

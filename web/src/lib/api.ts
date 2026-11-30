@@ -11,7 +11,7 @@ import {
   type SystemJob,
   type SystemMedia,
 } from "./apiTypes";
-import type { AlbumCard, AlbumPage, ArtistCard, ArtistPage, ImportedPlaylist, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 // The HTTP backend: the Musike server (web app, desktop app). The Android build swaps this module for native/api.ts.
 export * from "./apiTypes";
@@ -41,6 +41,8 @@ export const api: MusikeApi = {
     request<{ tracks: Track[] }>(`/api/search?q=${encodeURIComponent(q)}&type=${type}`, { signal }).then((r) => r.tracks),
   suggest: (q: string, signal?: AbortSignal) =>
     request<{ suggestions: string[] }>(`/api/suggest?q=${encodeURIComponent(q)}`, { signal }).then((r) => r.suggestions),
+  identify: (uri: string, sampleMs: number) =>
+    request<{ song: IdentifiedSong | null }>("/api/identify", { method: "POST", json: { uri, sampleMs } }).then((r) => r.song),
   radio: (track: Track) =>
     request<{ tracks: Track[] }>(
       `/api/radio/${track.id}${track.kind === "video" ? `?video=1${track.channelId ? `&channel=${track.channelId}` : ""}` : ""}`,

@@ -1,4 +1,4 @@
-import type { AlbumCard, AlbumPage, ArtistCard, ArtistPage, ImportedPlaylist, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 /**
  * What the app needs from a backend. The web app and the desktop app talk to the Musike server over HTTP
@@ -69,6 +69,8 @@ export interface SystemMedia {
 export interface MusikeApi {
   search(q: string, type: SearchType, signal?: AbortSignal): Promise<Track[]>;
   suggest(q: string, signal?: AbortSignal): Promise<string[]>;
+  /** The song a microphone signature matches (see lib/identify), or null. */
+  identify(uri: string, sampleMs: number): Promise<IdentifiedSong | null>;
   /** Tracks to play after this one: YouTube Music radio for songs; for videos, the channel's newest and related videos. */
   radio(track: Track): Promise<Track[]>;
   genres(): Promise<Genre[]>;

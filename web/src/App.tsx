@@ -10,6 +10,7 @@ import { desktop } from "./lib/desktop";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { Toasts } from "./components/Toasts";
 import { TrackMenu } from "./components/TrackMenu";
+import { IdentifyDialog } from "./components/IdentifyDialog";
 import { FloatingVideo, Theater } from "./components/Video";
 import { MD, useMediaQuery } from "./hooks/useMediaQuery";
 import { useShortcuts } from "./hooks/useShortcuts";
@@ -163,6 +164,7 @@ export default function App() {
       <FloatingVideo />
       <Theater />
       <TrackMenu />
+      <IdentifyDialog />
       <AddToPlaylistDialog />
       <ShortcutsDialog />
       <SettingsDialog />

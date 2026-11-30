@@ -6,6 +6,8 @@
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Musike listens for a few seconds to identify the song playing near you. The recording stays on your phone.</string>
 	<key>CFBundleDisplayName</key>
         <string>Musike</string>
 	<key>CFBundleExecutable</key>

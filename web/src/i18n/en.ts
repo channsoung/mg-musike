@@ -134,6 +134,26 @@ export const en = {
     signOut: "Sign out",
   },
 
+  identify: {
+    title: "Identify a song",
+    button: "Identify a song playing near you",
+    listening: "Listening…",
+    listeningBody: "Hold your phone near the music.",
+    found: "Found it",
+    play: "Play",
+    again: "Identify another",
+    onYoutube: "On YouTube Music",
+    notOnYoutube: "Not found on YouTube Music. Try searching for it.",
+    none: "No match",
+    noneBody: "Couldn't recognise this one. Try closer to the music, or when it's louder.",
+    tryAgain: "Try again",
+    denied: "Microphone not allowed",
+    deniedBody: "Musike needs the microphone to hear the song. Allow it in your phone's settings for Musike, then try again.",
+    failed: "Recognition isn't working",
+    failedBody: "The song recognition service didn't answer. Check your connection and try again.",
+    recent: "Recently identified",
+  },
+
   history: {
     title: "History",
     today: "Today",

@@ -63,6 +63,14 @@ final class MusikeAudio: NSObject, WKScriptMessageHandler {
             setRate(Float(body["value"] as? Double ?? 1))
         case "muted":
             player?.isMuted = body["value"] as? Bool ?? false
+        case "record":
+            // "Identify a song": the web view records the microphone, which a playback-only session doesn't allow.
+            // Measurement mode turns off the voice processing that would smear the music.
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+            try? session.setActive(true)
+        case "recordDone":
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         default:
             break
         }

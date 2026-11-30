@@ -19,6 +19,7 @@ import { channelFeed, videoRadio } from "../../../server/src/channels";
 import { readPlaylist } from "../../../server/src/playlists";
 import * as library from "../../../server/src/library";
 import { lyricsFor } from "../../../server/src/lyrics";
+import { identify } from "../../../server/src/identify";
 import { details, findVideoFor, radio, search, suggestions } from "../../../server/src/search";
 import { HttpError, VIDEO_ID } from "../../../server/src/types";
 import { getLang, getT } from "../i18n";
@@ -70,6 +71,7 @@ export const api: MusikeApi = {
       return search(q.trim().slice(0, 200), type, getLang());
     }, signal),
   suggest: (q, signal) => call(() => suggestions(q.trim().slice(0, 100), getLang()).catch(() => []), signal),
+  identify: (uri, sampleMs) => call(() => identify(uri, sampleMs)),
   radio: (track) => call(() => (track.kind === "video" ? videoRadio(track.id, track.channelId, getLang()) : radio(track.id))),
   genres: () => call(() => genres(getLang())),
   genre: (id, signal) =>

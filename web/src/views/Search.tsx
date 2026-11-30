@@ -5,6 +5,7 @@ import {
   LinkIcon,
   ListBulletsIcon,
   MagnifyingGlassIcon,
+  MicrophoneIcon,
   PlayIcon,
   PlaylistIcon,
   WarningCircleIcon,
@@ -27,6 +28,7 @@ import { usePlayer } from "../player/player";
 import { parseList } from "./BatchSearch";
 import { ImportPlaylistDialog } from "../components/ImportPlaylistDialog";
 import { playlistFromLink } from "../lib/playlistLink";
+import { useIdentify } from "../stores/identify";
 
 const RECENT_KEY = "musike:recent-searches";
 
@@ -85,6 +87,9 @@ export default function Search() {
   const input = useRef<HTMLInputElement>(null);
   const isMd = useMediaQuery(MD);
   const playTrack = usePlayer((s) => s.playTrack);
+  const identify = useIdentify((s) => s.start);
+  const identified = useIdentify((s) => s.history);
+  const clearIdentified = useIdentify((s) => s.clearHistory);
 
   const linkId = videoIdFromUrl(text);
   // A playlist link: offered for import (a watch link inside a playlist gets both).
@@ -238,7 +243,7 @@ export default function Search() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={t.search.placeholder}
-            className="h-12 w-full rounded-full border border-line-strong bg-surface-2 pr-24 pl-12 text-[16px] placeholder:text-fg-3 focus:border-accent focus:bg-surface-1 focus:outline-none md:h-13 [&::-webkit-search-cancel-button]:hidden"
+            className="h-12 w-full rounded-full border border-line-strong bg-surface-2 pr-28 pl-12 text-[16px] placeholder:text-fg-3 focus:border-accent focus:bg-surface-1 focus:outline-none md:h-13 [&::-webkit-search-cancel-button]:hidden"
           />
           <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center gap-2">
             {!text && <kbd className="kbd hidden md:inline">/</kbd>}
@@ -256,6 +261,15 @@ export default function Search() {
                 <XIcon size={18} />
               </button>
             )}
+            <button
+              type="button"
+              onClick={identify}
+              aria-label={t.identify.button}
+              title={t.identify.button}
+              className="grid size-9 place-items-center rounded-full bg-accent-soft text-accent-text transition-transform hover:bg-surface-3 active:scale-90"
+            >
+              <MicrophoneIcon size={19} weight="fill" />
+            </button>
           </div>
         </form>
 
@@ -421,6 +435,35 @@ export default function Search() {
         )}
 
         {!linkId && state === "ok" && results && results.length > 0 && <TrackList tracks={results} showAlbum={kind === "song"} />}
+
+        {!linkId && state === "idle" && identified.length > 0 && (
+          <div className="flex flex-col gap-2 px-2 pb-6 md:px-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold tracking-tight">{t.identify.recent}</h2>
+              <button type="button" onClick={clearIdentified} className="text-sm font-medium text-fg-2 hover:text-fg">
+                {t.search.clearRecent}
+              </button>
+            </div>
+            <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 md:mx-0 md:px-0">
+              {identified.slice(0, 20).map(({ song, at }) => (
+                <button
+                  key={at}
+                  type="button"
+                  onClick={() => {
+                    const term = `${song.title} ${song.artist}`;
+                    setText(term);
+                    setQuery(term, "song");
+                  }}
+                  className="w-32 shrink-0 text-left"
+                >
+                  <Artwork src={song.cover} className="aspect-square w-32 rounded-[12px]" />
+                  <span className="mt-1.5 block truncate text-sm font-medium">{song.title}</span>
+                  <span className="block truncate text-xs text-fg-2">{song.artist}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {!linkId && state === "idle" && (
           <div className="px-2 md:px-3">
