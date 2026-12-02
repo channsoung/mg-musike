@@ -58,6 +58,8 @@ public class PlaybackService extends Service {
         long durationMs;
         /** Playback speed, so the system moves the position at the right pace. */
         float rate = 1f;
+        /** Seconds the ⟲ / ⟳ buttons jump; 0 hides them (songs keep just previous / next). */
+        int skipSeconds = 0;
 
         long currentPositionMs() {
             return playing ? positionMs + Math.round((SystemClock.elapsedRealtime() - positionAt) * rate) : positionMs;
@@ -149,6 +151,21 @@ public class PlaybackService extends Service {
                 @Override
                 public void onSkipToPrevious() {
                     emit("previous", -1);
+                }
+
+                @Override
+                public void onRewind() {
+                    emit("rewind", -1);
+                }
+
+                @Override
+                public void onFastForward() {
+                    emit("forward", -1);
+                }
+
+                @Override
+                public void onCustomAction(String action, android.os.Bundle extras) {
+                    if ("rewind".equals(action) || "forward".equals(action)) emit(action, -1);
                 }
 
                 @Override
@@ -276,7 +293,14 @@ public class PlaybackService extends Service {
             PlaybackState.ACTION_SKIP_TO_NEXT |
             PlaybackState.ACTION_SKIP_TO_PREVIOUS |
             PlaybackState.ACTION_SEEK_TO;
-        return new PlaybackState.Builder()
+        PlaybackState.Builder b = new PlaybackState.Builder();
+        if (state.skipSeconds > 0) {
+            // Long videos: ⟲ / ⟳ beside previous / next (Android 13+ draws its media controls from these).
+            actions |= PlaybackState.ACTION_REWIND | PlaybackState.ACTION_FAST_FORWARD;
+            b.addCustomAction(new PlaybackState.CustomAction.Builder("rewind", getString(R.string.playback_rewind, state.skipSeconds), R.drawable.ic_media_rewind).build());
+            b.addCustomAction(new PlaybackState.CustomAction.Builder("forward", getString(R.string.playback_forward, state.skipSeconds), R.drawable.ic_media_forward).build());
+        }
+        return b
             .setActions(actions)
             .setState(
                 state.playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
@@ -298,15 +322,21 @@ public class PlaybackService extends Service {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setShowWhen(false)
             .setOngoing(state.playing)
-            .setColor(0xFFC3EC52)
-            .addAction(action(R.drawable.ic_media_previous, R.string.playback_previous, "previous"))
+            .setColor(0xFFC3EC52);
+        boolean skips = state.skipSeconds > 0;
+        // Older Android draws the notification's own buttons: ⟲ ⏮ ⏯ ⏭ ⟳ for long videos (⏮ ⏯ ⏭ when folded).
+        if (skips) b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_media_rewind), getString(R.string.playback_rewind, state.skipSeconds), command("rewind")).build());
+        b.addAction(action(R.drawable.ic_media_previous, R.string.playback_previous, "previous"))
             .addAction(
                 state.playing
                     ? action(R.drawable.ic_media_pause, R.string.playback_pause, "pause")
                     : action(R.drawable.ic_media_play, R.string.playback_play, "play")
             )
-            .addAction(action(R.drawable.ic_media_next, R.string.playback_next, "next"))
-            .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
+            .addAction(action(R.drawable.ic_media_next, R.string.playback_next, "next"));
+        if (skips) b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_media_forward), getString(R.string.playback_forward, state.skipSeconds), command("forward")).build());
+        b.setStyle(
+            new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(skips ? 1 : 0, skips ? 2 : 1, skips ? 3 : 2)
+        );
         return b.build();
     }
 

@@ -1,4 +1,6 @@
 import {
+  ArrowClockwiseIcon,
+  ArrowCounterClockwiseIcon,
   HeartIcon,
   MusicNotesIcon,
   PauseIcon,
@@ -34,6 +36,30 @@ export function PlayPauseIcon({ size = 22 }: { size?: number }) {
   return status === "playing" ? <PauseIcon size={size} weight="fill" /> : <PlayIcon size={size} weight="fill" />;
 }
 
+/** ⟲ 10 / ⟳ 10: jumps back or ahead by the length chosen in Settings. */
+export function SkipButton({ direction, size = "md" }: { direction: 1 | -1; size?: "sm" | "md" | "lg" }) {
+  const t = useT();
+  const seconds = usePlayer((s) => s.skipSeconds);
+  const hasTrack = usePlayer((s) => s.queue.length > 0);
+  const skipBy = usePlayer((s) => s.skipBy);
+  const Arrow = direction < 0 ? ArrowCounterClockwiseIcon : ArrowClockwiseIcon;
+  const icon = size === "sm" ? 22 : size === "md" ? 30 : 32;
+  return (
+    <IconButton
+      label={direction < 0 ? t.player.back(seconds) : t.player.ahead(seconds)}
+      size={size}
+      onClick={() => skipBy(direction)}
+      disabled={!hasTrack}
+      className="text-fg"
+    >
+      <Arrow size={icon} weight="regular" />
+      <span aria-hidden className="absolute inset-0 grid place-items-center pt-[1px] font-mono text-[9px] font-bold tabular-nums">
+        {seconds}
+      </span>
+    </IconButton>
+  );
+}
+
 export function Transport({ big = false }: { big?: boolean }) {
   const t = useT();
   const p = usePlayer(
@@ -59,19 +85,20 @@ export function Transport({ big = false }: { big?: boolean }) {
       <IconButton
         label={p.shuffle ? t.player.shuffleOn : t.player.shuffleOff}
         active={p.shuffle}
-        size={big ? "lg" : "sm"}
+        size="sm"
         onClick={p.toggleShuffle}
         disabled={!hasTrack}
       >
-        <ShuffleIcon size={big ? 22 : 17} />
+        <ShuffleIcon size={big ? 20 : 17} />
         {p.shuffle && <span className="absolute bottom-0.5 size-1 rounded-full bg-accent-text" />}
       </IconButton>
+      <SkipButton direction={-1} size={big ? "md" : "sm"} />
       <IconButton label={t.player.previous} size={big ? "lg" : "md"} onClick={p.prev} disabled={!hasTrack} className="text-fg">
         <SkipBackIcon size={iconSize} weight="fill" />
       </IconButton>
       <PlayDisc
         label={p.status === "playing" ? t.common.pause : t.common.play}
-        px={big ? 72 : 40}
+        px={big ? 68 : 40}
         onClick={p.toggle}
         disabled={!hasTrack}
       >
@@ -80,14 +107,15 @@ export function Transport({ big = false }: { big?: boolean }) {
       <IconButton label={t.player.next} size={big ? "lg" : "md"} onClick={p.next} disabled={!hasTrack} className="text-fg">
         <SkipForwardIcon size={iconSize} weight="fill" />
       </IconButton>
+      <SkipButton direction={1} size={big ? "md" : "sm"} />
       <IconButton
         label={repeatLabel}
         active={p.repeat !== "off"}
-        size={big ? "lg" : "sm"}
+        size="sm"
         onClick={p.cycleRepeat}
         disabled={!hasTrack}
       >
-        <RepeatGlyph size={big ? 22 : 17} />
+        <RepeatGlyph size={big ? 20 : 17} />
         {p.repeat !== "off" && <span className="absolute bottom-0.5 size-1 rounded-full bg-accent-text" />}
       </IconButton>
     </div>

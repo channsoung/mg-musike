@@ -257,7 +257,7 @@ export function SelectableTrackList({ tracks, numbered }: { tracks: Track[]; num
 
 function SelectingList({ tracks, numbered, onDone }: { tracks: Track[]; numbered?: boolean; onDone: () => void }) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const playList = usePlayer((s) => s.playList);
+  const tap = usePlayer((s) => s.tap);
   const chosen = tracks.filter((t) => selected.has(t.id));
   const allSelected = tracks.length > 0 && chosen.length === tracks.length;
   const t = useT();
@@ -287,7 +287,7 @@ function SelectingList({ tracks, numbered, onDone }: { tracks: Track[]; numbered
               position={numbered ? i + 1 : undefined}
               selected={selected.has(t.id)}
               onToggle={() => toggle(t.id)}
-              onPlay={() => playList(tracks, i)}
+              onPlay={() => tap(tracks, i)}
             />
           </li>
         ))}

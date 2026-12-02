@@ -34,12 +34,12 @@ export function useShortcuts() {
         case "ArrowRight":
           handled();
           if (e.shiftKey) p.next();
-          else p.seek(p.position + 5);
+          else p.skipBy(1);
           break;
         case "ArrowLeft":
           handled();
           if (e.shiftKey) p.prev();
-          else p.seek(p.position - 5);
+          else p.skipBy(-1);
           break;
         case "ArrowUp":
           handled();

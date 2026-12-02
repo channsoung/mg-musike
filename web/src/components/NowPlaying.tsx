@@ -28,6 +28,7 @@ import { Artwork } from "./Artwork";
 import { Marquee } from "./Marquee";
 import { FavoriteButton, ModeSwitch, Scrubber, Transport } from "./Controls";
 import { Description, DescriptionPage } from "./Description";
+import { DoubleTapSeek } from "./DoubleTapSeek";
 import { DownloadButton } from "./DownloadControls";
 import { IconButton } from "./IconButton";
 import { LyricsView } from "./Lyrics";
@@ -82,7 +83,13 @@ function Stage({ track, slot, className }: { track: Track; slot: number; classNa
   const showPicture = usePicture((s) => s.show);
   // Android: "Show video" lays a YouTube video's picture over its sound. Songs keep their cover (their video, when
   // they have one, is a different recording that wouldn't line up with the song).
-  if (pictureSource && showPicture && track.kind === "video") return <SyncedVideo track={track} />;
+  if (pictureSource && showPicture && track.kind === "video") {
+    return (
+      <DoubleTapSeek>
+        <SyncedVideo track={track} />
+      </DoubleTapSeek>
+    );
+  }
   // iPhone: the video opens full screen in Apple's own player.
   if (nativeVideo && showPicture && track.kind === "video") return <WatchVideo track={track} />;
   if (showsVideo) {
@@ -99,7 +106,7 @@ function Stage({ track, slot, className }: { track: Track; slot: number; classNa
     );
   }
   return (
-    <div className={cn("relative mx-auto aspect-square w-full", className)}>
+    <DoubleTapSeek className={cn("mx-auto aspect-square w-full", className)}>
       <img
         src={track.thumb}
         alt=""
@@ -123,7 +130,7 @@ function Stage({ track, slot, className }: { track: Track; slot: number; classNa
           {note === "findingClip" ? t.player.status.findingClip : t.player.noClip}
         </span>
       )}
-    </div>
+    </DoubleTapSeek>
   );
 }
 

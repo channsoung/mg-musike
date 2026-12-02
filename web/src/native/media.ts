@@ -16,6 +16,8 @@ interface PlaybackPlugin {
     position?: number;
     duration?: number;
     rate?: number;
+    /** Seconds the ⟲ / ⟳ buttons jump, or 0 for none (songs). */
+    skip?: number;
   }): Promise<void>;
   addListener(event: "action", fn: (e: { action: string; position?: number }) => void): Promise<PluginListenerHandle>;
 }
@@ -40,14 +42,14 @@ const iosBridge = (
 ).webkit?.messageHandlers?.musikeMedia;
 
 // The system advances the position on its own while playing; only real changes need sending.
-let last = { playing: false, position: 0, at: 0, rate: 1 };
+let last = { playing: false, position: 0, at: 0, rate: 1, skip: 0 };
 
 /** Whether this state is news to the system: a real change, not the clock moving. */
-function worthSending(playing: boolean, position: number, rate: number): boolean {
+function worthSending(playing: boolean, position: number, rate: number, skip: number): boolean {
   const now = Date.now();
   const expected = last.playing ? last.position + ((now - last.at) / 1000) * last.rate : last.position;
-  if (playing === last.playing && rate === last.rate && Math.abs(position - expected) < 2 && now - last.at < 15_000) return false;
-  last = { playing, position, at: now, rate };
+  if (playing === last.playing && rate === last.rate && skip === last.skip && Math.abs(position - expected) < 2 && now - last.at < 15_000) return false;
+  last = { playing, position, at: now, rate, skip };
   return true;
 }
 
@@ -62,9 +64,9 @@ const androidMedia: SystemMedia = {
       });
     }
   },
-  setState({ playing, position, duration, rate = 1 }) {
-    if (!worthSending(playing, position, rate)) return;
-    void Playback.update({ playing, position, rate, duration: Number.isFinite(duration) ? duration : 0 });
+  setState({ playing, position, duration, rate = 1, skip = 0 }) {
+    if (!worthSending(playing, position, rate, skip)) return;
+    void Playback.update({ playing, position, rate, skip, duration: Number.isFinite(duration) ? duration : 0 });
   },
   onAction(handler) {
     void Playback.addListener("action", (e) => handler(e.action as Parameters<typeof handler>[0], e.position));
@@ -82,9 +84,9 @@ const iosMedia: SystemMedia = {
       });
     }
   },
-  setState({ playing, position, duration, rate = 1 }) {
-    if (!worthSending(playing, position, rate)) return;
-    iosBridge?.postMessage({ type: "state", playing, position, rate, duration: Number.isFinite(duration) ? duration : 0 });
+  setState({ playing, position, duration, rate = 1, skip = 0 }) {
+    if (!worthSending(playing, position, rate, skip)) return;
+    iosBridge?.postMessage({ type: "state", playing, position, rate, skip, duration: Number.isFinite(duration) ? duration : 0 });
   },
   onAction(handler) {
     (globalThis as { __musikeMediaAction?: (action: string, position?: number) => void }).__musikeMediaAction = (

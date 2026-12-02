@@ -73,6 +73,7 @@ interface SyncedSettings {
   autoRadio: boolean;
   speeds: Speeds;
   levelling: boolean;
+  skipSeconds: number;
   picture: { show: boolean; height: PictureHeight };
 }
 
@@ -88,6 +89,7 @@ function currentSettings(): SyncedSettings {
     autoRadio: p.autoRadio,
     speeds: p.speeds,
     levelling: p.levelling,
+    skipSeconds: p.skipSeconds,
     picture: { show: picture.show, height: picture.height },
   };
 }
@@ -104,6 +106,7 @@ function applySettings(s: Partial<SyncedSettings>) {
   if (s.speeds && ok(s.speeds.song) && ok(s.speeds.video)) usePlayer.setState({ speeds: { song: s.speeds.song, video: s.speeds.video } });
   // Also puts the new speeds on the player.
   usePlayer.getState().setLevelling(typeof s.levelling === "boolean" ? s.levelling : p.levelling);
+  if (typeof s.skipSeconds === "number") usePlayer.getState().setSkipSeconds(s.skipSeconds);
   if (s.picture && typeof s.picture.show === "boolean") {
     if ([360, 480, 720].includes(s.picture.height)) usePicture.setState({ height: s.picture.height });
     usePicture.getState().setShow(s.picture.show);
@@ -230,6 +233,7 @@ export const useSync = create<SyncState>((set, get) => {
     if (
       next.speeds !== prev.speeds ||
       next.levelling !== prev.levelling ||
+      next.skipSeconds !== prev.skipSeconds ||
       next.preferVideo !== prev.preferVideo ||
       next.quality !== prev.quality ||
       next.autoRadio !== prev.autoRadio

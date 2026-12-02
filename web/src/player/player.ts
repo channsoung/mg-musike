@@ -54,6 +54,17 @@ interface PlayerState {
   levelling: boolean;
   /** Sleep timer: pause at a time, or when the current track ends. */
   sleep: { endsAt: number | null; atTrackEnd: boolean };
+  /** How far the ⟲ / ⟳ buttons jump (seconds). */
+  skipSeconds: number;
+
+  setSkipSeconds: (seconds: number) => void;
+  /** Jumps back (-1) or ahead (+1) by skipSeconds. */
+  skipBy: (direction: 1 | -1) => void;
+  /**
+   * A tap on a track in a list: plays it from that list, or pauses / resumes it when it's the one already playing
+   * (rather than starting it over).
+   */
+  tap: (tracks: Track[], start: number) => void;
 
   playList: (tracks: Track[], start?: number) => void;
   playTrack: (track: Track) => void;
@@ -124,6 +135,10 @@ let token = 0;
 let recordedToken = -1;
 
 const STORAGE_KEY = "musike:player";
+/** The jump lengths offered for ⟲ / ⟳ (seconds). */
+export const SKIPS = [5, 10, 15, 30];
+/** From this length (seconds) the lock screen shows ⟲ / ⟳ instead of previous / next. */
+const LONG_FOR_SKIP = 10 * 60;
 
 interface Saved {
   queue: Track[];
@@ -139,6 +154,7 @@ interface Saved {
   autoRadio: boolean;
   speeds: Speeds;
   levelling: boolean;
+  skipSeconds: number;
 }
 
 function readSaved(): Partial<Saved> {
@@ -531,23 +547,49 @@ export const usePlayer = create<PlayerState>((set, get) => {
     speeds: { song: saved.speeds?.song ?? 1, video: saved.speeds?.video ?? 1 },
     levelling: saved.levelling ?? true,
     sleep: { endsAt: null, atTrackEnd: false },
+    skipSeconds: SKIPS.includes(saved.skipSeconds as number) ? (saved.skipSeconds as number) : 10,
+
+    setSkipSeconds: (seconds) => {
+      if (SKIPS.includes(seconds)) set({ skipSeconds: seconds });
+    },
+
+    skipBy: (direction) => {
+      const s = get();
+      if (!s.queue[s.index]) return;
+      get().seek(Math.max(0, s.position + direction * s.skipSeconds));
+    },
+
+    tap: (tracks, start) => {
+      const s = get();
+      const current = s.queue[s.index];
+      if (current && tracks[start]?.id === current.id && s.status !== "error" && s.status !== "idle") return get().toggle();
+      get().playList(tracks, start);
+    },
 
     playList: (tracks, start = 0) => {
       if (!tracks.length) return;
       const first = tracks[start] ?? tracks[0];
-      if (get().shuffle) {
+      const s = get();
+      // Already the track playing (or paused): it carries on from where it is, in its new list, instead of restarting.
+      const same = s.queue[s.index]?.id === first.id && s.status !== "error" && s.status !== "idle";
+      if (s.shuffle) {
         const rest = tracks.filter((_, i) => i !== start);
-        set({ queue: [first, ...shuffled(rest)], original: tracks.slice() });
-        load(0);
+        set({ queue: [first, ...shuffled(rest)], original: tracks.slice(), ...(same ? { index: 0 } : {}) });
+        if (!same) load(0);
       } else {
-        set({ queue: tracks.slice(), original: null });
-        load(start);
+        set({ queue: tracks.slice(), original: null, ...(same ? { index: tracks.indexOf(first) } : {}) });
+        if (!same) load(tracks.indexOf(first));
       }
+      if (same && get().status === "paused") get().toggle();
     },
 
     playTrack: (track) => {
       const s = get();
       const at = s.queue.findIndex((t) => t.id === track.id);
+      if (at >= 0 && at === s.index && s.status !== "error" && s.status !== "idle") {
+        if (s.status === "paused") get().toggle();
+        return;
+      }
       if (at >= 0) return load(at);
       if (!s.queue.length) return get().playList([track]);
       const insert = s.index + 1;
@@ -594,7 +636,11 @@ export const usePlayer = create<PlayerState>((set, get) => {
       }
     },
 
-    jumpTo: (i) => load(i),
+    jumpTo: (i) => {
+      const s = get();
+      if (i === s.index && s.status !== "error" && s.status !== "idle") return get().toggle();
+      load(i);
+    },
 
     restream: () => {
       const s = get();
@@ -771,6 +817,7 @@ function persist() {
     autoRadio: s.autoRadio,
     speeds: s.speeds,
     levelling: s.levelling,
+    skipSeconds: s.skipSeconds,
   };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -805,9 +852,11 @@ function setMetadata(track: Track) {
  *  reporting a pause between tracks would let Android stop the app in the background. */
 function syncSystemMedia() {
   if (!systemMedia) return;
-  const { status, position, duration, speeds, queue, index } = usePlayer.getState();
+  const { status, position, duration, speeds, queue, index, skipSeconds } = usePlayer.getState();
   const rate = speeds[speedKind(queue[index])] || 1;
-  systemMedia.setState({ playing: status === "playing" || status === "loading", position, duration, rate });
+  // Long tracks (news, talks) get ⟲ / ⟳ on the lock screen; songs keep previous / next.
+  const skip = duration >= LONG_FOR_SKIP ? skipSeconds : 0;
+  systemMedia.setState({ playing: status === "playing" || status === "loading", position, duration, rate, skip });
 }
 
 function syncPlaybackState() {
@@ -839,6 +888,9 @@ if (systemMedia) {
     else if (action === "next") p().next();
     else if (action === "previous") p().prev();
     else if (action === "seek" && position != null) p().seek(position);
+    else if (action === "toggle") p().toggle();
+    else if (action === "rewind") p().skipBy(-1);
+    else if (action === "forward") p().skipBy(1);
   });
 }
 
@@ -851,8 +903,8 @@ if ("mediaSession" in navigator) {
     ["previoustrack", () => p().prev()],
     ["nexttrack", () => p().next()],
     ["seekto", (d) => d.seekTime != null && p().seek(d.seekTime)],
-    ["seekbackward", (d) => p().seek(p().position - (d.seekOffset ?? 10))],
-    ["seekforward", (d) => p().seek(p().position + (d.seekOffset ?? 10))],
+    ["seekbackward", (d) => p().seek(p().position - (d.seekOffset ?? p().skipSeconds))],
+    ["seekforward", (d) => p().seek(p().position + (d.seekOffset ?? p().skipSeconds))],
   ];
   for (const [action, handler] of handlers) {
     try {

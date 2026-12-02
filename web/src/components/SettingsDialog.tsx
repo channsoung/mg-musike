@@ -1,4 +1,5 @@
 import {
+  ArrowClockwiseIcon,
   ArrowsClockwiseIcon,
   CheckCircleIcon,
   DownloadSimpleIcon,
@@ -11,6 +12,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LANGUAGES, useI18n, useT, type Lang } from "../i18n";
 import { capabilities, type Channel } from "../lib/api";
 import { cn } from "../lib/format";
+import { SKIPS, usePlayer } from "../player/player";
 import { useSystem } from "../stores/system";
 import { useUi } from "../stores/ui";
 import { BackupSection } from "./BackupSection";
@@ -47,6 +49,27 @@ function Segmented<T extends string>({
         </button>
       ))}
     </div>
+  );
+}
+
+/** How far ⟲ / ⟳ jump. */
+function SkipSection() {
+  const t = useT();
+  const seconds = usePlayer((s) => s.skipSeconds);
+  const setSkipSeconds = usePlayer((s) => s.setSkipSeconds);
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-center gap-1.5 text-xs font-medium text-fg-3">
+        <ArrowClockwiseIcon size={14} /> {t.settings.skip}
+      </h3>
+      <Segmented
+        label={t.settings.skip}
+        value={String(seconds)}
+        onChange={(v) => setSkipSeconds(Number(v))}
+        options={SKIPS.map((s): [string, ReactNode] => [String(s), t.settings.seconds(s)])}
+      />
+      <p className="text-xs text-fg-3">{t.settings.skipBody}</p>
+    </section>
   );
 }
 
@@ -152,6 +175,8 @@ export function SettingsDialog() {
             options={LANGUAGES.map(({ id, name }): [Lang, ReactNode] => [id, <span lang={id}>{name}</span>])}
           />
         </section>
+
+        <SkipSection />
 
         <LayoutSection />
 

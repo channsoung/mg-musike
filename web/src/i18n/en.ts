@@ -237,7 +237,7 @@ export const en = {
     space: "Space",
     shortcuts: {
       playPause: "Play / pause",
-      seek: "Back / forward 5 s",
+      seek: "Back / forward (skip length in Settings)",
       skip: "Previous / next track",
       volume: "Volume",
       mute: "Mute",
@@ -260,6 +260,8 @@ export const en = {
     shuffleOff: "Shuffle: off",
     previous: "Previous",
     next: "Next",
+    back: (s: number) => `Back ${s} seconds`,
+    ahead: (s: number) => `Ahead ${s} seconds`,
     progress: "Progress",
     mute: "Mute",
     unmute: "Unmute",
@@ -491,6 +493,9 @@ export const en = {
   },
 
   settings: {
+    skip: "Skip buttons ⟲ / ⟳",
+    seconds: (s: number) => `${s} s`,
+    skipBody: "Double-tap the left or right of the cover to skip too. Long videos (10 min or more) get these buttons on the lock screen as well.",
     title: "Settings",
     appearance: "Appearance",
     theme: "Theme",

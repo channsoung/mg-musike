@@ -243,7 +243,7 @@ export default function Channel() {
         ) : view === "cards" ? (
           <div className="grid grid-cols-1 gap-x-4 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {videos.map((v, i) => (
-              <VideoCard key={v.id} video={v} onPlay={() => playList(videos, i)} />
+              <VideoCard key={v.id} video={v} onPlay={() => usePlayer.getState().tap(videos, i)} />
             ))}
           </div>
         ) : (

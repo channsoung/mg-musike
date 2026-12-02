@@ -234,7 +234,7 @@ export const km: Messages = {
     space: "Space",
     shortcuts: {
       playPause: "ចាក់ / ផ្អាក",
-      seek: "ថយក្រោយ / ទៅមុខ 5 វិនាទី",
+      seek: "ថយក្រោយ / ទៅមុខ (រយៈពេលរំលងក្នុងការកំណត់)",
       skip: "បទមុន / បទបន្ទាប់",
       volume: "កម្រិតសំឡេង",
       mute: "បិទសំឡេង",
@@ -257,6 +257,8 @@ export const km: Messages = {
     shuffleOff: "ចាក់ចៃដន្យ៖ បិទ",
     previous: "មុន",
     next: "បន្ទាប់",
+    back: (s) => `ថយក្រោយ ${s} វិនាទី`,
+    ahead: (s) => `ទៅមុខ ${s} វិនាទី`,
     progress: "វឌ្ឍនភាព",
     mute: "បិទសំឡេង",
     unmute: "បើកសំឡេង",
@@ -488,6 +490,9 @@ export const km: Messages = {
   },
 
   settings: {
+    skip: "ប៊ូតុងរំលង ⟲ / ⟳",
+    seconds: (s) => `${s} វិ`,
+    skipBody: "ចុចពីរដងលើផ្នែកខាងឆ្វេង ឬខាងស្តាំនៃរូបភាព ក៏រំលងបានដែរ។ វីដេអូវែង (១០ នាទីឡើង) មានប៊ូតុងទាំងនេះនៅលើអេក្រង់ចាក់សោផងដែរ។",
     title: "ការកំណត់",
     appearance: "រូបរាង",
     theme: "រចនាប័ទ្ម",

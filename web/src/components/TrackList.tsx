@@ -51,7 +51,7 @@ const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, i
       <button
         type="button"
         onClick={onPlay}
-        aria-label={t.common.playX(track.title)}
+        aria-label={isCurrent && isPlaying ? `${t.common.pause}: ${track.title}` : t.common.playX(track.title)}
         className="absolute inset-0 rounded-xl focus-visible:outline-offset-[-2px]"
       />
 
@@ -127,7 +127,7 @@ interface ListProps {
 }
 
 export function TrackList({ tracks, context, offset = 0, playlistId, inHistory, showAlbum: albumWanted = true, header = true }: ListProps) {
-  const playList = usePlayer((s) => s.playList);
+  const tap = usePlayer((s) => s.tap);
   const t = useT();
   // Pages ask for the album column where it makes sense; Settings can turn it off everywhere.
   const showAlbum = useAppearance((s) => s.albumColumn) && albumWanted;
@@ -161,7 +161,7 @@ export function TrackList({ tracks, context, offset = 0, playlistId, inHistory, 
             playlistId={playlistId}
             inHistory={inHistory}
             showAlbum={showAlbum}
-            onPlay={() => playList(context ?? tracks, offset + i)}
+            onPlay={() => tap(context ?? tracks, offset + i)}
           />
         ))}
       </ul>

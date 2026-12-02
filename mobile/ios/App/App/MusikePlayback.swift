@@ -54,6 +54,17 @@ final class MusikePlayback: NSObject, WKScriptMessageHandler {
             self?.send("previous")
             return .success
         }
+        // ⟲ / ⟳ for long videos (news, talks); enabled per track in setState.
+        center.skipBackwardCommand.addTarget { [weak self] _ in
+            self?.send("rewind")
+            return .success
+        }
+        center.skipForwardCommand.addTarget { [weak self] _ in
+            self?.send("forward")
+            return .success
+        }
+        center.skipBackwardCommand.isEnabled = false
+        center.skipForwardCommand.isEnabled = false
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let seek = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             self?.send("seek", position: seek.positionTime)
@@ -100,7 +111,24 @@ final class MusikePlayback: NSObject, WKScriptMessageHandler {
         nowPlaying[MPNowPlayingInfoPropertyPlaybackRate] = playing ? (rate > 0 ? rate : 1.0) : 0.0
         if number(body["duration"]) > 0 { nowPlaying[MPMediaItemPropertyPlaybackDuration] = number(body["duration"]) }
         if playing { try? AVAudioSession.sharedInstance().setActive(true) }
+        setSkip(Int(number(body["skip"])))
         publish(state: playing ? .playing : .paused)
+    }
+
+    private var skipSeconds = 0
+
+    /// Long videos show ⟲ / ⟳ on the lock screen instead of previous / next (iOS shows one pair or the other).
+    private func setSkip(_ seconds: Int) {
+        guard seconds != skipSeconds else { return }
+        skipSeconds = seconds
+        let center = MPRemoteCommandCenter.shared()
+        let on = seconds > 0
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: max(seconds, 1))]
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: max(seconds, 1))]
+        center.skipBackwardCommand.isEnabled = on
+        center.skipForwardCommand.isEnabled = on
+        center.previousTrackCommand.isEnabled = !on
+        center.nextTrackCommand.isEnabled = !on
     }
 
     private func publish(state: MPNowPlayingPlaybackState? = nil) {
