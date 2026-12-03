@@ -1,0 +1,71 @@
+# Builds the Android app on GitHub's machines, so no Android Studio is needed: Actions → "Build Android" → Run workflow.
+# The APK (Musike-Setup-<version>-Android.apk) is attached to the run as an artifact, kept 30 days.
+#
+# It carries the version in mobile/package.json as committed (no bump), the same number the iOS build shows.
+#
+# Signed with the key in these repository secrets (Settings → Secrets and variables → Actions):
+#   MUSIKE_KEYSTORE_BASE64    the .jks file, base64-encoded
+#   MUSIKE_KEYSTORE_PASSWORD  MUSIKE_KEY_ALIAS  MUSIKE_KEY_PASSWORD
+# Always the same key as the APKs built on the PC: Android only installs an update signed like the app already on
+# the phone. Without the secrets the APK comes out unsigned (…-Android-unsigned.apk) and won't install.
+name: Build Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MUSIKE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::MUSIKE_KEYSTORE_BASE64 is not set: the APK will be unsigned and won't install."
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/musike-release.jks"
+          echo "MUSIKE_KEYSTORE=$RUNNER_TEMP/musike-release.jks" >> "$GITHUB_ENV"
+      # "apk" without its version bump: the web app with the backend inside, Capacitor's copy, then Gradle.
+      - run: pnpm --filter @musike/mobile build
+      - run: node mobile/scripts/build-apk.mjs
+        env:
+          MUSIKE_KEYSTORE_PASSWORD: ${{ secrets.MUSIKE_KEYSTORE_PASSWORD }}
+          MUSIKE_KEY_ALIAS: ${{ secrets.MUSIKE_KEY_ALIAS }}
+          MUSIKE_KEY_PASSWORD: ${{ secrets.MUSIKE_KEY_PASSWORD }}
+      - name: Check the build
+        shell: bash
+        run: |
+          found=$(ls release/*-Android*.apk 2>/dev/null | wc -l)
+          [ "$found" -eq 1 ] || { echo "::error::Expected 1 .apk, found $found"; ls -l release; exit 1; }
+          {
+            echo "### Android app"
+            ls -lh release/*-Android*.apk | awk '{print "- " $NF " (" $5 ")"}'
+            echo
+            if ls release/*-unsigned.apk >/dev/null 2>&1; then
+              echo "⚠️ **Unsigned**: add the MUSIKE_KEYSTORE secrets to get an APK that installs."
+            else
+              echo "Download it from **Artifacts** below, unzip, and open the .apk on the phone to install or update."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Musike-Android
+          path: release/*-Android*.apk
+          if-no-files-found: error
+          retention-days: 30

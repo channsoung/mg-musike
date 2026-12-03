@@ -115,7 +115,9 @@ jobs:
           fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/musike-release.jks"
           echo "MUSIKE_KEYSTORE=$RUNNER_TEMP/musike-release.jks" >> "$GITHUB_ENV"
-      - run: pnpm --filter @musike/mobile apk
+      # "apk" without its version bump, so the APK carries the tagged version, like the iOS app.
+      - run: pnpm --filter @musike/mobile build
+      - run: node mobile/scripts/build-apk.mjs
         env:
           MUSIKE_KEYSTORE_PASSWORD: ${{ secrets.MUSIKE_KEYSTORE_PASSWORD }}
           MUSIKE_KEY_ALIAS: ${{ secrets.MUSIKE_KEY_ALIAS }}
