@@ -9,9 +9,9 @@ import { WatchedBar } from "../components/WatchedBar";
 import { useRemote } from "../hooks/useRemote";
 import { useI18n, useT } from "../i18n";
 import { api } from "../lib/api";
-import { cn } from "../lib/format";
+import { cn, formatTime } from "../lib/format";
 import { paths } from "../lib/routes";
-import type { FollowedChannel, PodcastShow, Track } from "../lib/types";
+import type { Audiobooks, FollowedChannel, PodcastShow, Track } from "../lib/types";
 import { END_MARGIN, resumable, selectCurrent, usePlayer } from "../player/player";
 import { useAppearance } from "../stores/appearance";
 import { newCount, useChannels } from "../stores/channels";
@@ -57,8 +57,9 @@ function RecentCard({ track, onPlay }: { track: Track; onPlay: () => void }) {
   );
 }
 
-/** A chart entry: the music video's frame with its rank, like YouTube Music's charts. */
-function ChartCard({ track, rank, onPlay }: { track: Track; rank: number; onPlay: () => void }) {
+/** A chart entry: the music video's frame with its rank, like YouTube Music's charts; or, without a rank, a long
+ *  video (an audiobook) with its length. */
+function ChartCard({ track, rank, onPlay }: { track: Track; rank?: number; onPlay: () => void }) {
   const current = usePlayer((s) => selectCurrent(s)?.id === track.id);
   return (
     <button type="button" onClick={onPlay} className="group flex w-56 shrink-0 snap-start flex-col gap-2 text-left md:w-64">
@@ -67,9 +68,17 @@ function ChartCard({ track, rank, onPlay }: { track: Track; rank: number; onPlay
           <Artwork src={track.thumb} fallback={track.art} className="aspect-video w-full" />
           <WatchedBar id={track.id} />
         </span>
-        <span className="absolute top-2 left-2 grid h-7 min-w-7 place-items-center rounded-full bg-black/70 px-2 text-xs font-bold text-white tabular-nums">
-          {rank}
-        </span>
+        {rank ? (
+          <span className="absolute top-2 left-2 grid h-7 min-w-7 place-items-center rounded-full bg-black/70 px-2 text-xs font-bold text-white tabular-nums">
+            {rank}
+          </span>
+        ) : (
+          track.duration > 0 && (
+            <span className="absolute top-2 left-2 rounded-[6px] bg-black/80 px-1.5 py-0.5 font-mono text-[12px] font-medium text-white">
+              {formatTime(track.duration)}
+            </span>
+          )
+        )}
         <span className="absolute right-2 bottom-2 grid size-11 translate-y-1 place-items-center rounded-full bg-accent text-accent-ink opacity-0 shadow-[0_8px_20px_rgb(0_0_0/0.4)] transition-[opacity,transform] duration-200 ease-out-expo group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:opacity-100">
           <PlayIcon size={20} weight="fill" />
         </span>
@@ -253,7 +262,52 @@ function PodcastShelf({ grid }: { grid?: boolean }) {
   );
 }
 
-const CATEGORIES = ["all", "music", "videos", "podcasts", "following"] as const;
+/** Audiobooks: whole books read aloud on YouTube, Khmer first. */
+function AudiobookShelves() {
+  const t = useT();
+  const books = useRemote<Audiobooks>("audiobooks", () => api.audiobooks());
+  const tap = usePlayer((s) => s.tap);
+  if (books.status !== "ok") {
+    return (
+      <Section title={t.home.khmerBooks}>
+        {books.status === "loading" ? (
+          <div className="flex gap-4 overflow-hidden px-4 md:px-6">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="aspect-video w-56 shrink-0 animate-pulse rounded-[14px] bg-surface-2 md:w-64" />
+            ))}
+          </div>
+        ) : (
+          <button type="button" onClick={books.retry} className="mx-4 flex items-center gap-2 text-sm text-fg-3 hover:text-fg md:mx-6">
+            <ArrowClockwiseIcon size={16} /> {t.home.popularFailed}
+          </button>
+        )}
+      </Section>
+    );
+  }
+  const rows: [string, Track[]][] = [
+    [t.home.khmerBooks, books.data.khmer],
+    [t.home.englishBooks, books.data.english],
+  ];
+  return (
+    <>
+      <p className="-mt-6 px-4 text-xs text-fg-3 md:px-6">{t.home.booksNote}</p>
+      {rows.map(
+        ([title, tracks]) =>
+          tracks.length > 0 && (
+            <Section key={title} title={title}>
+              <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 md:scroll-px-6 md:px-6">
+                {tracks.map((track, i) => (
+                  <ChartCard key={track.id} track={track} onPlay={() => tap(tracks, i)} />
+                ))}
+              </div>
+            </Section>
+          ),
+      )}
+    </>
+  );
+}
+
+const CATEGORIES = ["all", "music", "videos", "podcasts", "audiobooks", "following"] as const;
 type Category = (typeof CATEGORIES)[number];
 const CATEGORY_KEY = "musike:home-category";
 
@@ -401,6 +455,8 @@ export default function Home() {
           {(category === "music" || (all && show.homePopular)) && <PopularShelf />}
 
           {category === "podcasts" && <PodcastShelf grid />}
+
+          {category === "audiobooks" && <AudiobookShelves />}
 
           {(all || category === "following") && channels.length > 0 && (
             <Section title={t.channels.fromYourChannels}>

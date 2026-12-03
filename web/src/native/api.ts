@@ -17,7 +17,7 @@ import {
 import { msg, tr, type MsgKey } from "../../../server/src/i18n";
 import { channelFeed, videoRadio } from "../../../server/src/channels";
 import { readPlaylist } from "../../../server/src/playlists";
-import { popular, topPodcasts } from "../../../server/src/charts";
+import { audiobooks, popular, topPodcasts } from "../../../server/src/charts";
 import * as library from "../../../server/src/library";
 import { lyricsFor } from "../../../server/src/lyrics";
 import { identify } from "../../../server/src/identify";
@@ -97,6 +97,7 @@ export const api: MusikeApi = {
   youtubePlaylist: (id, music, signal) => call(() => readPlaylist(id, getLang(), music), signal),
   popular: (country) => call(() => popular(country, getLang())),
   podcasts: () => call(() => topPodcasts(getLang())),
+  audiobooks: () => call(() => audiobooks(getLang())),
   videoFor: (t) => call(() => findVideoFor(t.id, t.title, t.artist, t.duration)),
   lyrics: (t, signal) =>
     call(async () => {

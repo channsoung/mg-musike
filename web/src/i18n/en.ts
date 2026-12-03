@@ -72,7 +72,10 @@ export const en = {
     playAll: "Play all",
     popularFailed: "Couldn't load the chart. Tap to try again.",
     noChart: (country: string) => `YouTube has no chart for ${country}, so this is the worldwide one.`,
-    categories: { label: "Show on Home", all: "All", music: "Music", videos: "Videos", podcasts: "Podcasts", following: "Following" },
+    categories: { label: "Show on Home", all: "All", music: "Music", videos: "Videos", podcasts: "Podcasts", audiobooks: "Audiobooks", following: "Following" },
+    khmerBooks: "Khmer audiobooks",
+    englishBooks: "English audiobooks",
+    booksNote: "Whole books read aloud on YouTube. Long ones carry on where you stopped.",
     topPodcasts: "Top podcasts",
     topPodcastsNote: "Most listened shows this week (YouTube's US chart)",
     recentSongs: "Recently played songs",
@@ -181,6 +184,15 @@ export const en = {
     clearTitle: "Clear your history?",
     clearBody: "Everything you played is removed from History, on every device you sync. Favorites, playlists and downloads stay.",
     clearNow: "Clear history",
+    markWatched: "Mark as watched",
+    markUnwatched: "Mark as unwatched",
+    filters: { all: "All", songs: "Songs", videos: "Videos", unfinished: "Not finished" },
+    plays: (n: number) => `${n} played`,
+    removeDay: (day: string) => `Remove ${day} from history`,
+    pause: "Pause history",
+    resume: "Turn history back on",
+    pausedTitle: "History is paused",
+    pausedBody: "What you play now isn't added here (on this device). Where long videos were left is still remembered.",
   },
 
   downloads: {
@@ -619,6 +631,8 @@ export const en = {
   },
 
   toasts: {
+    removedFromHistory: (n: number) => `Removed ${n} from History`,
+    undo: "Undo",
     dismiss: (message: string) => `${message}. Close notice`,
     addedFavorite: "Added to Favorites",
     removedFavorite: "Removed from Favorites",

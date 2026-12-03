@@ -69,7 +69,10 @@ export const km: Messages = {
     playAll: "ចាក់ទាំងអស់",
     popularFailed: "មិនអាចផ្ទុកតារាងបានទេ។ ចុចដើម្បីព្យាយាមម្ដងទៀត។",
     noChart: (country: string) => `YouTube មិនមានតារាងសម្រាប់ ${country} ទេ ដូច្នេះនេះជាតារាងទូទាំងពិភពលោក។`,
-    categories: { label: "បង្ហាញនៅទំព័រដើម", all: "ទាំងអស់", music: "តន្ត្រី", videos: "វីដេអូ", podcasts: "ផតខាស", following: "កំពុងតាមដាន" },
+    categories: { label: "បង្ហាញនៅទំព័រដើម", all: "ទាំងអស់", music: "តន្ត្រី", videos: "វីដេអូ", podcasts: "ផតខាស", audiobooks: "សៀវភៅសំឡេង", following: "កំពុងតាមដាន" },
+    khmerBooks: "សៀវភៅសំឡេងខ្មែរ",
+    englishBooks: "សៀវភៅសំឡេងអង់គ្លេស",
+    booksNote: "សៀវភៅទាំងមូលដែលអានឮៗនៅលើ YouTube។ សៀវភៅវែងៗនឹងបន្តពីកន្លែងដែលអ្នកឈប់។",
     topPodcasts: "ផតខាសពេញនិយម",
     topPodcastsNote: "កម្មវិធីដែលគេស្ដាប់ច្រើនបំផុតសប្ដាហ៍នេះ (តារាងអាមេរិករបស់ YouTube)",
     recentSongs: "បទចម្រៀងដែលបានចាក់ថ្មីៗ",
@@ -178,6 +181,15 @@ export const km: Messages = {
     clearTitle: "សម្អាតប្រវត្តិរបស់អ្នក?",
     clearBody: "អ្វីៗដែលអ្នកបានចាក់នឹងត្រូវលុបចេញពីប្រវត្តិ នៅលើគ្រប់ឧបករណ៍ដែលបានធ្វើសមកាលកម្ម។ ចំណូលចិត្ត បញ្ជីចាក់ និងការទាញយក នៅដដែល។",
     clearNow: "សម្អាតប្រវត្តិ",
+    markWatched: "សម្គាល់ថាបានមើលរួច",
+    markUnwatched: "សម្គាល់ថាមិនទាន់មើល",
+    filters: { all: "ទាំងអស់", songs: "បទចម្រៀង", videos: "វីដេអូ", unfinished: "មិនទាន់ចប់" },
+    plays: (n) => `បានចាក់ ${n}`,
+    removeDay: (day) => `លុប ${day} ចេញពីប្រវត្តិ`,
+    pause: "ផ្អាកប្រវត្តិ",
+    resume: "បើកប្រវត្តិវិញ",
+    pausedTitle: "ប្រវត្តិត្រូវបានផ្អាក",
+    pausedBody: "អ្វីដែលអ្នកចាក់ឥឡូវនេះមិនត្រូវបានបន្ថែមនៅទីនេះទេ (លើឧបករណ៍នេះ)។ កន្លែងដែលវីដេអូវែងៗឈប់ នៅតែត្រូវបានចងចាំ។",
   },
 
   downloads: {
@@ -616,6 +628,8 @@ export const km: Messages = {
   },
 
   toasts: {
+    removedFromHistory: (n) => `បានលុប ${n} ចេញពីប្រវត្តិ`,
+    undo: "មិនធ្វើវិញ",
     dismiss: (message) => `${message}។ បិទការជូនដំណឹង`,
     addedFavorite: "បានបន្ថែមទៅចំណូលចិត្ត",
     removedFavorite: "បានដកចេញពីចំណូលចិត្ត",

@@ -3,6 +3,8 @@ import {
   BellSimpleIcon,
   ClockCounterClockwiseIcon,
   DownloadSimpleIcon,
+  EyeIcon,
+  EyeSlashIcon,
   HeartIcon,
   ListPlusIcon,
   MicrophoneStageIcon,
@@ -33,6 +35,45 @@ import { toast, useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { ProgressRing } from "./DownloadControls";
 import { Marquee } from "./Marquee";
+
+/** Videos: mark as watched (the full red bar) or unwatched (forgets how far it got), as on YouTube. */
+function WatchedItem({ track, done }: { track: Track; done: () => void }) {
+  const t = useT();
+  const watched = useLibrary((s) => {
+    const p = s.progress[track.id];
+    return p ? p.position >= p.duration : false;
+  });
+  const started = useLibrary((s) => !!s.progress[track.id]);
+  const save = useLibrary((s) => s.saveProgress);
+  if (track.kind !== "video") return null;
+  return (
+    <>
+      {!watched && (
+        <Item
+          icon={<EyeIcon size={18} />}
+          onClick={() => {
+            const d = useLibrary.getState().progress[track.id]?.duration || track.duration;
+            if (d > 0) save(track, d, d);
+            done();
+          }}
+        >
+          {t.history.markWatched}
+        </Item>
+      )}
+      {started && (
+        <Item
+          icon={<EyeSlashIcon size={18} />}
+          onClick={() => {
+            save(track, -1, 0);
+            done();
+          }}
+        >
+          {t.history.markUnwatched}
+        </Item>
+      )}
+    </>
+  );
+}
 
 function Item({ icon, children, onClick, danger }: { icon: ReactNode; children: ReactNode; onClick: () => void; danger?: boolean }) {
   return (
@@ -212,6 +253,7 @@ export function TrackMenu() {
           {t.trackMenu.removeFromPlaylist}
         </Item>
       )}
+      <WatchedItem track={menu.track} done={close} />
       {menu.inHistory && (
         <Item icon={<ClockCounterClockwiseIcon size={18} />} onClick={run(() => useLibrary.getState().removeFromHistory(menu.track.id))}>
           {t.history.remove}

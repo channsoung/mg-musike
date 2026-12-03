@@ -18,12 +18,27 @@ interface LibraryState extends Library {
   addFavorites: (tracks: Track[]) => Promise<void>;
   recordPlay: (t: Track) => void;
   removeFromHistory: (id: string) => void;
+  /** Removes several entries at once (a whole day). */
+  removeManyFromHistory: (ids: string[]) => void;
+  /** While paused, nothing played is added to History (this device only), like YouTube's "Pause watch history". */
+  historyPaused: boolean;
+  setHistoryPaused: (paused: boolean) => void;
   clearHistory: () => void;
   createPlaylist: (name: string, tracks?: Track[]) => Promise<Playlist | null>;
   renamePlaylist: (id: string, name: string) => Promise<void>;
   deletePlaylist: (id: string) => Promise<void>;
   addToPlaylist: (id: string, t: Track | Track[]) => Promise<void>;
   removeFromPlaylist: (id: string, trackId: string) => Promise<void>;
+}
+
+const PAUSE_KEY = "musike:history-paused";
+
+function readPaused(): boolean {
+  try {
+    return localStorage.getItem(PAUSE_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 const replacePlaylist = (list: Playlist[], p: Playlist) => list.map((x) => (x.id === p.id ? p : x));
@@ -35,6 +50,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   channels: [],
   progress: {},
   status: "idle",
+  historyPaused: readPaused(),
 
   load: async () => {
     set({ status: "loading" });
@@ -105,6 +121,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   },
 
   recordPlay: (track) => {
+    if (get().historyPaused) return;
     const { playedAt: _, ...clean } = track;
     const entry = { ...clean, playedAt: Date.now() };
     set((s) => ({ history: [entry, ...s.history.filter((t) => t.id !== track.id)].slice(0, 500) }));
@@ -114,6 +131,35 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   removeFromHistory: (id) => {
     set((s) => ({ history: s.history.filter((t) => t.id !== id) }));
     api.removeFromHistory(id).catch(() => {});
+  },
+
+  removeManyFromHistory: (ids) => {
+    const gone = new Set(ids);
+    const removed = get().history.filter((t) => gone.has(t.id));
+    set((s) => ({ history: s.history.filter((t) => !gone.has(t.id)) }));
+    // Saved once the Undo notice is gone, so undoing never races the removal.
+    const commit = setTimeout(() => {
+      void (async () => {
+        for (const id of ids) await api.removeFromHistory(id).catch(() => {});
+      })();
+    }, 9500);
+    const t = getT();
+    toast(t.toasts.removedFromHistory(removed.length), "info", {
+      label: t.toasts.undo,
+      run: () => {
+        clearTimeout(commit);
+        set((s) => ({ history: [...s.history, ...removed].sort((a, b) => (b.playedAt ?? 0) - (a.playedAt ?? 0)) }));
+      },
+    });
+  },
+
+  setHistoryPaused: (paused) => {
+    set({ historyPaused: paused });
+    try {
+      localStorage.setItem(PAUSE_KEY, paused ? "1" : "0");
+    } catch {
+      /* this session only */
+    }
   },
 
   clearHistory: () => {

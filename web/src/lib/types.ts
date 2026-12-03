@@ -197,6 +197,12 @@ export interface PodcastShow {
   thumb: string;
 }
 
+/** Full-length audiobooks found on YouTube (server/src/charts.ts), in Khmer and in English. */
+export interface Audiobooks {
+  khmer: Track[];
+  english: Track[];
+}
+
 export interface ImportedPlaylist {
   id: string;
   title: string;

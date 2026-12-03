@@ -1,4 +1,4 @@
-import { ClockCounterClockwiseIcon, MagnifyingGlassIcon, PlayIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
+import { ClockCounterClockwiseIcon, MagnifyingGlassIcon, PauseCircleIcon, PlayCircleIcon, PlayIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Cover } from "../components/Cover";
@@ -7,9 +7,10 @@ import { Modal } from "../components/Modal";
 import { EmptyState, PageHeader } from "../components/Page";
 import { TrackList } from "../components/TrackList";
 import { useI18n, useT } from "../i18n";
+import { cn } from "../lib/format";
 import { paths } from "../lib/routes";
 import type { Track } from "../lib/types";
-import { usePlayer } from "../player/player";
+import { END_MARGIN, usePlayer } from "../player/player";
 import { useLibrary } from "../stores/library";
 
 const DAY = 86_400_000;
@@ -20,6 +21,9 @@ function dayOf(ms: number): number {
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
+
+const FILTERS = ["all", "songs", "videos", "unfinished"] as const;
+type Filter = (typeof FILTERS)[number];
 
 interface Section {
   key: string;
@@ -36,6 +40,11 @@ export default function History() {
   const history = useLibrary((s) => s.history);
   const ready = useLibrary((s) => s.status === "ready");
   const clearHistory = useLibrary((s) => s.clearHistory);
+  const removeMany = useLibrary((s) => s.removeManyFromHistory);
+  const progress = useLibrary((s) => s.progress);
+  const paused = useLibrary((s) => s.historyPaused);
+  const setPaused = useLibrary((s) => s.setHistoryPaused);
+  const [filter, setFilter] = useState<Filter>("all");
   const playList = usePlayer((s) => s.playList);
   const [query, setQuery] = useState("");
   const [confirm, setConfirm] = useState(false);
@@ -43,9 +52,18 @@ export default function History() {
   // Newest play first (entries kept before play times were recorded stay in their order, at the end).
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const found = q ? history.filter((x) => `${x.title} ${x.artist} ${x.album ?? ""}`.toLowerCase().includes(q)) : history;
+    const found = history.filter((x) => {
+      if (q && !`${x.title} ${x.artist} ${x.album ?? ""}`.toLowerCase().includes(q)) return false;
+      if (filter === "songs") return x.kind !== "video";
+      if (filter === "videos") return x.kind === "video";
+      if (filter === "unfinished") {
+        const p = progress[x.id];
+        return !!p && p.position > 0 && p.position < p.duration - Math.min(END_MARGIN, p.duration / 10);
+      }
+      return true;
+    });
     return [...found].sort((a, b) => (b.playedAt ?? 0) - (a.playedAt ?? 0));
-  }, [history, query]);
+  }, [history, query, filter, progress]);
   // What a row plays: without the play time, which belongs to the history entry, not the track.
   const queue = useMemo(() => list.map(({ playedAt: _, ...track }) => track), [list]);
 
@@ -112,16 +130,64 @@ export default function History() {
               </button>
             )}
           </div>
+          <IconButton label={paused ? t.history.resume : t.history.pause} size="lg" onClick={() => setPaused(!paused)}>
+            {paused ? <PlayCircleIcon size={24} /> : <PauseCircleIcon size={24} />}
+          </IconButton>
           <IconButton label={t.history.clear} size="lg" onClick={() => setConfirm(true)}>
             <TrashIcon size={22} />
           </IconButton>
         </div>
       )}
 
+      {history.length > 0 && (
+        <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-4 md:px-6" role="tablist">
+          {FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              role="tab"
+              aria-selected={f === filter}
+              onClick={() => setFilter(f)}
+              className={cn(
+                "h-8 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition-colors",
+                f === filter ? "bg-fg text-bg" : "bg-surface-2 text-fg-2 hover:bg-surface-3 hover:text-fg",
+              )}
+            >
+              {t.history.filters[f]}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {paused && (
+        <div className="mx-4 mb-4 flex items-start gap-3 rounded-[16px] bg-surface-2 p-4 ring-1 ring-line md:mx-6">
+          <PauseCircleIcon size={22} className="mt-0.5 shrink-0 text-accent-text" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">{t.history.pausedTitle}</p>
+            <p className="mt-0.5 text-[13px] text-fg-2">{t.history.pausedBody}</p>
+          </div>
+          <button type="button" onClick={() => setPaused(false)} className="h-9 shrink-0 rounded-full bg-accent px-4 text-[13px] font-semibold text-accent-ink">
+            {t.history.resume}
+          </button>
+        </div>
+      )}
+
       <div className="px-2 md:px-3">
         {sections.map((s) => (
           <section key={s.key} className="pb-4">
-            <h2 className="px-2 pb-1 text-sm font-semibold text-fg-2 md:px-3">{s.label}</h2>
+            <div className="flex items-center gap-2 px-2 pb-1 md:px-3">
+              <h2 className="text-sm font-semibold text-fg-2">{s.label}</h2>
+              <span className="text-xs text-fg-3">· {t.history.plays(s.tracks.length)}</span>
+              <button
+                type="button"
+                onClick={() => removeMany(s.tracks.map((x) => x.id))}
+                aria-label={t.history.removeDay(s.label)}
+                title={t.history.removeDay(s.label)}
+                className="ml-auto grid size-8 place-items-center rounded-full text-fg-3 hover:bg-surface-3 hover:text-fg"
+              >
+                <XIcon size={15} />
+              </button>
+            </div>
             <TrackList tracks={s.tracks} context={queue} offset={s.offset} inHistory showAlbum header={false} />
           </section>
         ))}

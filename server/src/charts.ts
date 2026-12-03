@@ -1,8 +1,8 @@
 import { YTNodes } from "youtubei.js";
 import type { Lang } from "./i18n.js";
 import { readPlaylist } from "./playlists.js";
-import { text, withClient } from "./search.js";
-import type { Popular } from "./types.js";
+import { search, text, withClient } from "./search.js";
+import type { Popular, Track } from "./types.js";
 
 /**
  * What people are listening to: YouTube Music's charts. Each chart country has "Daily Top Music Videos" (played most
@@ -97,5 +97,47 @@ export function topPodcasts(lang: Lang): Promise<PodcastShow[]> {
   const value = loadPodcasts(lang);
   podcastCache = { at: Date.now(), value };
   value.catch(() => (podcastCache = null));
+  return value;
+}
+
+/** Full-length audiobooks on YouTube, in Khmer and in English. */
+export interface Audiobooks {
+  khmer: Track[];
+  english: Track[];
+}
+
+/** Long enough to be a book or a chapter, not a trailer or a summary clip. */
+const BOOK_MIN = 15 * 60;
+let bookCache: { at: number; value: Promise<Audiobooks> } | null = null;
+
+async function findBooks(queries: string[], lang: Lang): Promise<Track[]> {
+  const lists = await Promise.all(queries.map((q) => search(q, "youtube", lang).catch(() => [] as Track[])));
+  const seen = new Set<string>();
+  const out: Track[] = [];
+  // Interleave the searches so neither crowds the other out.
+  for (let i = 0; i < Math.max(...lists.map((l) => l.length)); i++) {
+    for (const list of lists) {
+      const t = list[i];
+      if (t && t.duration >= BOOK_MIN && !seen.has(t.id)) {
+        seen.add(t.id);
+        out.push(t);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * YouTube has no audiobook section, but readers post whole books there (Khmer ones especially: "សៀវភៅសំឡេង"). Found
+ * by search and kept six hours; played as videos, so a long book starts again where it was left.
+ */
+export function audiobooks(lang: Lang): Promise<Audiobooks> {
+  if (bookCache && Date.now() - bookCache.at < PODCASTS_KEEP_MS) return bookCache.value;
+  const value = Promise.all([
+    findBooks(["សៀវភៅសំឡេង", "សៀវភៅជាសំឡេង", "khmer audiobook"], lang),
+    findBooks(["audiobook full length", "full audiobook"], lang),
+  ]).then(([khmer, english]) => ({ khmer, english }));
+  bookCache = { at: Date.now(), value };
+  value.catch(() => (bookCache = null));
   return value;
 }
