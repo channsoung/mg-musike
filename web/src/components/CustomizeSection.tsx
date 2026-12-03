@@ -97,6 +97,7 @@ export function LayoutSection() {
 
   const homeSections = [
     ["homeShortcuts", t.customize.homeShortcuts],
+    ["homePopular", t.home.popular],
     ["homeRecent", t.nav.recentlyPlayed],
     ["homeFavorites", t.home.yourFavorites],
   ] as const;

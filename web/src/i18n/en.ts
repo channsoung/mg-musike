@@ -66,6 +66,12 @@ export const en = {
     seeAll: "See all",
     yourFavorites: "Your favorites",
     continueListening: "Continue listening",
+    popular: "Popular now",
+    popularWhere: "Chart for",
+    worldwide: "Worldwide",
+    playAll: "Play all",
+    popularFailed: "Couldn't load the chart. Tap to try again.",
+    noChart: (country: string) => `YouTube has no chart for ${country}, so this is the worldwide one.`,
   },
 
   channels: {
@@ -389,6 +395,8 @@ export const en = {
   },
 
   trackList: {
+    watched: "Watched",
+    left: (seconds: number) => (seconds < 60 ? `${Math.ceil(seconds)} s left` : `${Math.round(seconds / 60)} min left`),
     moreFor: (title: string) => `More options for ${title}`,
     more: "More options",
     title: "Title",

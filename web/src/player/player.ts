@@ -114,6 +114,9 @@ const PROGRESS_EVERY = 15_000;
 /** Whether `track` resumes where it was left (YouTube videos of five minutes or more). */
 export const resumable = (track: Track, duration = track.duration) => track.kind === "video" && duration >= RESUME_MIN;
 
+/** Seconds from the end that count as watched to the end: END_MARGIN, or a tenth of a short clip. */
+export const endMargin = (duration: number) => Math.min(END_MARGIN, duration / 10);
+
 // Media elements live outside React so playback survives any re-render or route change.
 // On iOS this is the native player behind the same API (see lib/audio.ts).
 const audio = createAudio();
@@ -264,19 +267,20 @@ export const usePlayer = create<PlayerState>((set, get) => {
     if (endsAt !== null && Date.now() >= endsAt) sleepNow();
   }
 
-  // Resume, like YouTube's watch history: where each long video was left is kept in the library (and its backups),
-  // saved every few seconds while it plays, on pause, when another track starts and at the end.
+  // Like YouTube's watch history: how far each video was watched is kept in the library (and its backups), saved
+  // every few seconds while it plays, on pause, when another track starts and at the end. Every video gets the red
+  // "watched" bar in lists; only long ones (resumable) also start again where they were left.
   let lastProgressSave = 0;
 
   function saveProgress(finished = false) {
     const s = get();
     const track = s.queue[s.index];
     const duration = s.duration || track?.duration || 0;
-    if (!track || !resumable(track, duration)) return;
+    if (!track || track.kind !== "video" || duration <= 0) return;
     if (!finished && s.position < 5) return;
     lastProgressSave = Date.now();
     // The last moments count as watched to the end, so it starts over next time.
-    const position = finished || s.position >= duration - END_MARGIN ? duration : s.position;
+    const position = finished || s.position >= duration - endMargin(duration) ? duration : s.position;
     useLibrary.getState().saveProgress(track, position, duration);
   }
 

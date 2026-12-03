@@ -10,6 +10,7 @@ export interface Appearance {
   texture: boolean;
   homeShortcuts: boolean;
   homeRecent: boolean;
+  homePopular: boolean;
   homeFavorites: boolean;
 }
 
@@ -21,6 +22,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   texture: true,
   homeShortcuts: true,
   homeRecent: true,
+  homePopular: true,
   homeFavorites: true,
 };
 

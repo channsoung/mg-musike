@@ -1,0 +1,52 @@
+import { YTNodes } from "youtubei.js";
+import type { Lang } from "./i18n.js";
+import { readPlaylist } from "./playlists.js";
+import { text, withClient } from "./search.js";
+import type { Popular } from "./types.js";
+
+/**
+ * What people are listening to: YouTube Music's charts. Each chart country has "Daily Top Music Videos" (played most
+ * in the last day), "Top 100 Music Videos" (the week) and often "Trending 20"; countries without charts (Cambodia)
+ * get the global ones, which `country` then says.
+ */
+
+export const COUNTRY = /^[A-Z]{2}$/;
+/** Charts change daily; an hour spares YouTube a request per visit to Home. */
+const KEEP_MS = 60 * 60_000;
+const cache = new Map<string, { at: number; value: Promise<Popular> }>();
+
+async function load(gl: string, lang: Lang): Promise<Popular> {
+  const page: any = await withClient(
+    (yt) =>
+      yt.actions.execute("/browse", {
+        client: "YTMUSIC",
+        browseId: "FEmusic_charts",
+        formData: { selectedValues: [gl] },
+        parse: true,
+      } as any),
+    lang,
+  );
+  const shelves: any[] = page.contents_memo?.getType(YTNodes.MusicCarouselShelf) ?? [];
+  const charts = shelves
+    .flatMap((s) => s.contents ?? [])
+    .map((item: any) => ({ id: String(item.endpoint?.payload?.browseId ?? "").replace(/^VL/, ""), title: text(item.title) }))
+    .filter((c) => /^(PL|OLAK)/.test(c.id) && /music videos|trending/i.test(c.title) && !/live|genre|top 50/i.test(c.title));
+  const chart = charts.find((c) => /daily/i.test(c.title)) ?? charts.find((c) => /top 100/i.test(c.title)) ?? charts[0];
+  if (!chart) return { country: "ZZ", title: "", tracks: [] };
+  const list = await readPlaylist(chart.id, lang, true);
+  // "Daily Top Music Videos - Global" → the country it fell back to.
+  const country = /global/i.test(chart.title) ? "ZZ" : gl;
+  return { country, title: list.title || chart.title, tracks: list.tracks.slice(0, 100) };
+}
+
+/** The most played music videos in a country (ISO code; "ZZ" for the world), most played first. */
+export function popular(gl: string, lang: Lang): Promise<Popular> {
+  const code = COUNTRY.test(gl) ? gl : "ZZ";
+  const key = `${code}:${lang}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < KEEP_MS) return hit.value;
+  const value = load(code, lang);
+  cache.set(key, { at: Date.now(), value });
+  value.catch(() => cache.delete(key));
+  return value;
+}

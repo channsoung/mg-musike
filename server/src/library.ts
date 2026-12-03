@@ -132,7 +132,7 @@ function mergeHistory(mine: Track[], theirs: Track[]): Track[] {
 
 // Where long videos were left, for resuming them.
 
-const MAX_PROGRESS = 300;
+const MAX_PROGRESS = 1000;
 
 /** Keeps the most recently played `MAX_PROGRESS` entries. */
 function trimProgress(progress: Record<string, Progress>): Record<string, Progress> {

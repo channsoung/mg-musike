@@ -63,6 +63,12 @@ export const km: Messages = {
     seeAll: "មើលទាំងអស់",
     yourFavorites: "ចំណូលចិត្តរបស់អ្នក",
     continueListening: "បន្តស្ដាប់",
+    popular: "ពេញនិយមឥឡូវនេះ",
+    popularWhere: "តារាងសម្រាប់",
+    worldwide: "ទូទាំងពិភពលោក",
+    playAll: "ចាក់ទាំងអស់",
+    popularFailed: "មិនអាចផ្ទុកតារាងបានទេ។ ចុចដើម្បីព្យាយាមម្ដងទៀត។",
+    noChart: (country: string) => `YouTube មិនមានតារាងសម្រាប់ ${country} ទេ ដូច្នេះនេះជាតារាងទូទាំងពិភពលោក។`,
   },
 
   channels: {
@@ -386,6 +392,8 @@ export const km: Messages = {
   },
 
   trackList: {
+    watched: "បានមើលរួច",
+    left: (seconds) => (seconds < 60 ? `នៅសល់ ${Math.ceil(seconds)} វិនាទី` : `នៅសល់ ${Math.round(seconds / 60)} នាទី`),
     moreFor: (title) => `ជម្រើសផ្សេងទៀតសម្រាប់ ${title}`,
     more: "ជម្រើសផ្សេងទៀត",
     title: "ចំណងជើង",

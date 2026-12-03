@@ -9,7 +9,7 @@ import { useLibrary } from "../stores/library";
 import { useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { DownloadMark } from "./DownloadControls";
-import { WatchedBar } from "./WatchedBar";
+import { WatchedBar, WatchedLabel } from "./WatchedBar";
 import { Marquee } from "./Marquee";
 import { Equalizer } from "./Brand";
 
@@ -78,6 +78,7 @@ const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, i
             {track.artist || t.common.youtube}
             {"published" in track && typeof track.published === "string" && track.published ? ` · ${track.published}` : ""}
           </span>
+          {track.kind === "video" && <WatchedLabel id={track.id} className="before:mr-1.5 before:text-fg-3 before:content-['·']" />}
         </p>
       </div>
 

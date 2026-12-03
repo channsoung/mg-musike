@@ -181,6 +181,14 @@ export interface Progress {
 
 /** A YouTube playlist read from its link, ready to import (see server/src/playlists.ts). `total` is how many it has
  *  when YouTube says, more than `tracks` when it's longer than a Musike playlist keeps (500). */
+/** The most played music videos in a country (server/src/charts.ts). `country`: the one the chart is for, "ZZ" for
+ *  the world (also when the country asked for has no charts). */
+export interface Popular {
+  country: string;
+  title: string;
+  tracks: Track[];
+}
+
 export interface ImportedPlaylist {
   id: string;
   title: string;

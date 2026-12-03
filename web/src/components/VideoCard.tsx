@@ -8,7 +8,7 @@ import { useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { Equalizer } from "./Brand";
 import { DownloadMark } from "./DownloadControls";
-import { WatchedBar } from "./WatchedBar";
+import { WatchedBar, WatchedLabel } from "./WatchedBar";
 
 /**
  * A video the way the YouTube app shows it: a big 16:9 thumbnail with its length in the corner, the full title on up
@@ -59,6 +59,7 @@ export const VideoCard = memo(function VideoCard({ video, onPlay }: { video: Fee
           <p className="mt-1 flex items-center gap-1.5 text-[13px] text-fg-2">
             <DownloadMark id={video.id} />
             <span className="truncate">{meta}</span>
+            <WatchedLabel id={video.id} className={meta ? "before:mr-1.5 before:text-fg-3 before:content-['·']" : undefined} />
           </p>
         </div>
         <button
