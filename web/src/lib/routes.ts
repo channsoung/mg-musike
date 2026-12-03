@@ -12,6 +12,7 @@ export const paths = {
   downloads: "/downloads",
   channel: (id: string) => `/channel/${id}`,
   playlist: (id: string) => `/playlist/${id}`,
+  podcast: (id: string) => `/podcast/${id}`,
 };
 
 /** Hash that opens the full-screen Now Playing sheet on phones (so Back closes it). */

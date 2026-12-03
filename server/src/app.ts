@@ -5,7 +5,7 @@ import Fastify from "fastify";
 import { ALBUM_ID, album, ARTIST_ID, artist, GENRE_ID, genre, genreArtists, genres, searchAlbums, searchArtists, trackLinks } from "./browse.js";
 import { channelFeed, videoRadio } from "./channels.js";
 import { readPlaylist } from "./playlists.js";
-import { popular } from "./charts.js";
+import { popular, topPodcasts } from "./charts.js";
 import { config } from "./config.js";
 import * as library from "./library.js";
 import { fileStorage } from "./libraryFile.js";
@@ -85,6 +85,8 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
     const { list, music } = req.query as { list?: string; music?: string };
     return readPlaylist(String(list ?? ""), langOf(req), music === "1");
   });
+
+  app.get("/api/podcasts", async (req) => ({ shows: await topPodcasts(langOf(req)) }));
 
   app.get("/api/popular", async (req) => popular(String((req.query as { gl?: string }).gl ?? "ZZ"), langOf(req)));
 

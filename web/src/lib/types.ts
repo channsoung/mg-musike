@@ -189,6 +189,14 @@ export interface Popular {
   tracks: Track[];
 }
 
+/** A podcast show from the charts (server/src/charts.ts): `id` is its YouTube playlist of episodes. */
+export interface PodcastShow {
+  id: string;
+  title: string;
+  author: string;
+  thumb: string;
+}
+
 export interface ImportedPlaylist {
   id: string;
   title: string;

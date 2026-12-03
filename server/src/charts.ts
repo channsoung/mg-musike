@@ -50,3 +50,52 @@ export function popular(gl: string, lang: Lang): Promise<Popular> {
   value.catch(() => cache.delete(key));
   return value;
 }
+
+/** A podcast show from the charts: its YouTube playlist of episodes. */
+export interface PodcastShow {
+  id: string;
+  title: string;
+  author: string;
+  thumb: string;
+}
+
+const PODCASTS_KEEP_MS = 6 * 60 * 60_000;
+let podcastCache: { at: number; value: Promise<PodcastShow[]> } | null = null;
+
+/** The week's most listened podcast shows. YouTube Music only charts them for the United States. */
+async function loadPodcasts(lang: Lang): Promise<PodcastShow[]> {
+  const page: any = await withClient(
+    (yt) =>
+      yt.actions.execute("/browse", {
+        client: "YTMUSIC",
+        browseId: "FEmusic_charts",
+        formData: { selectedValues: ["US"] },
+        parse: true,
+      } as any),
+    lang,
+  );
+  const shelves: any[] = page.contents_memo?.getType(YTNodes.MusicCarouselShelf) ?? [];
+  const shelf = shelves.find((s) => /podcast/i.test(text(s.header?.title)));
+  const shows: PodcastShow[] = [];
+  for (const item of shelf?.contents ?? []) {
+    const id = String(item.endpoint?.payload?.browseId ?? "").replace(/^MPSP/, "");
+    if (!/^PL[\w-]{10,}$/.test(id)) continue;
+    const columns: string[] = (item.flex_columns ?? []).map((c: any) => text(c.title));
+    const thumbs: any[] = item.thumbnail?.contents ?? [];
+    shows.push({
+      id,
+      title: columns[0] || text(item.title),
+      author: columns[1] && columns[1] !== columns[0] ? columns[1] : "",
+      thumb: thumbs.find((t) => t.width <= 300)?.url ?? thumbs[0]?.url ?? "",
+    });
+  }
+  return shows;
+}
+
+export function topPodcasts(lang: Lang): Promise<PodcastShow[]> {
+  if (podcastCache && Date.now() - podcastCache.at < PODCASTS_KEEP_MS) return podcastCache.value;
+  const value = loadPodcasts(lang);
+  podcastCache = { at: Date.now(), value };
+  value.catch(() => (podcastCache = null));
+  return value;
+}

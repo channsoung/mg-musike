@@ -72,6 +72,14 @@ export const en = {
     playAll: "Play all",
     popularFailed: "Couldn't load the chart. Tap to try again.",
     noChart: (country: string) => `YouTube has no chart for ${country}, so this is the worldwide one.`,
+    categories: { label: "Show on Home", all: "All", music: "Music", videos: "Videos", podcasts: "Podcasts", following: "Following" },
+    topPodcasts: "Top podcasts",
+    topPodcastsNote: "Most listened shows this week (YouTube's US chart)",
+    recentSongs: "Recently played songs",
+    recentVideos: "Recently watched",
+    noVideos: "Videos you watch show up here, with how far you got.",
+    noFollowing: "No channels yet",
+    noFollowingBody: "Open a video's channel and tap Follow to see its newest videos here.",
   },
 
   channels: {
@@ -392,6 +400,15 @@ export const en = {
     goToArtist: "Go to artist",
     noAlbum: "YouTube Music doesn't list an album for this track",
     noArtist: "YouTube Music doesn't list an artist page for this track",
+  },
+
+  podcast: {
+    kind: "Podcast",
+    fallbackName: "Podcast",
+    episodes: (n: number) => `${n} episodes`,
+    playLatest: "Play latest episode",
+    openFailed: "Couldn't open this podcast",
+    noEpisodes: "No episodes yet",
   },
 
   trackList: {

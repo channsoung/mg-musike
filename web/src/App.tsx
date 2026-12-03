@@ -34,6 +34,7 @@ import Downloads from "./views/Downloads";
 import Genre from "./views/Genre";
 import Home from "./views/Home";
 import Library from "./views/Library";
+import Podcast from "./views/Podcast";
 import Search from "./views/Search";
 
 const SHEET_HASH = `#${NOW_PLAYING_HASH}`;
@@ -143,6 +144,7 @@ export default function App() {
               <Route path={paths.downloads} element={<Downloads />} />
               <Route path="/channel/:id" element={<Channel />} />
               <Route path="/playlist/:id" element={<Collection kind="playlist" />} />
+              <Route path="/podcast/:id" element={<Podcast />} />
               <Route path="*" element={<Home />} />
             </Routes>
           )}

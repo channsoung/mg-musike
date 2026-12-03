@@ -1,15 +1,17 @@
 import { ArrowClockwiseIcon, CaretRightIcon, ClockCounterClockwiseIcon, HeartIcon, MagnifyingGlassIcon, PlayIcon, UserCircleIcon } from "@phosphor-icons/react";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Artwork } from "../components/Artwork";
 import { LogoMark } from "../components/Brand";
-import { PageHeader, Section } from "../components/Page";
+import { EmptyState, PageHeader, Section } from "../components/Page";
 import { TrackList, TrackListSkeleton } from "../components/TrackList";
 import { WatchedBar } from "../components/WatchedBar";
+import { useRemote } from "../hooks/useRemote";
 import { useI18n, useT } from "../i18n";
+import { api } from "../lib/api";
 import { cn } from "../lib/format";
 import { paths } from "../lib/routes";
-import type { FollowedChannel, Track } from "../lib/types";
+import type { FollowedChannel, PodcastShow, Track } from "../lib/types";
 import { END_MARGIN, resumable, selectCurrent, usePlayer } from "../player/player";
 import { useAppearance } from "../stores/appearance";
 import { newCount, useChannels } from "../stores/channels";
@@ -200,6 +202,95 @@ function ChannelBlock({ channel }: { channel: FollowedChannel }) {
   );
 }
 
+/** A podcast show's square cover and name; opens its episodes. */
+function PodcastCard({ show, wide }: { show: PodcastShow; wide?: boolean }) {
+  return (
+    <Link
+      to={paths.podcast(show.id)}
+      state={{ show }}
+      className={cn("group flex flex-col gap-2 text-left", wide ? "min-w-0" : "w-36 shrink-0 snap-start md:w-44")}
+    >
+      <Artwork src={show.thumb} className="aspect-square w-full rounded-[14px] transition-transform duration-300 ease-out-expo group-hover:scale-[1.02]" />
+      <span className="min-w-0">
+        <span className="line-clamp-2 text-sm leading-snug font-medium">{show.title}</span>
+        {show.author && <span className="block truncate text-xs text-fg-2">{show.author}</span>}
+      </span>
+    </Link>
+  );
+}
+
+/** "Top podcasts": the week's most listened shows (YouTube Music only charts them for the United States). */
+function PodcastShelf({ grid }: { grid?: boolean }) {
+  const t = useT();
+  const shows = useRemote<PodcastShow[]>("podcasts", () => api.podcasts());
+  return (
+    <Section title={t.home.topPodcasts}>
+      <p className="-mt-2 px-4 text-xs text-fg-3 md:px-6">{t.home.topPodcastsNote}</p>
+      {shows.status === "loading" ? (
+        <div className="flex gap-4 overflow-hidden px-4 md:px-6">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className="aspect-square w-36 shrink-0 animate-pulse rounded-[14px] bg-surface-2 md:w-44" />
+          ))}
+        </div>
+      ) : shows.status === "error" || !shows.data.length ? (
+        <button type="button" onClick={shows.retry} className="mx-4 flex items-center gap-2 text-sm text-fg-3 hover:text-fg md:mx-6">
+          <ArrowClockwiseIcon size={16} /> {t.home.popularFailed}
+        </button>
+      ) : grid ? (
+        <div className="grid grid-cols-2 gap-x-4 gap-y-6 px-4 sm:grid-cols-3 md:px-6 lg:grid-cols-4 xl:grid-cols-5">
+          {shows.data.map((s) => (
+            <PodcastCard key={s.id} show={s} wide />
+          ))}
+        </div>
+      ) : (
+        <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 md:scroll-px-6 md:px-6">
+          {shows.data.slice(0, 20).map((s) => (
+            <PodcastCard key={s.id} show={s} />
+          ))}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+const CATEGORIES = ["all", "music", "videos", "podcasts", "following"] as const;
+type Category = (typeof CATEGORIES)[number];
+const CATEGORY_KEY = "musike:home-category";
+
+function readCategory(): Category {
+  try {
+    const saved = sessionStorage.getItem(CATEGORY_KEY);
+    if ((CATEGORIES as readonly string[]).includes(saved ?? "")) return saved as Category;
+  } catch {
+    /* storage off */
+  }
+  return "all";
+}
+
+/** Spotify-style chips under the greeting: what Home shows. */
+function CategoryChips({ value, onChange }: { value: Category; onChange: (c: Category) => void }) {
+  const t = useT();
+  return (
+    <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-6 md:px-6" role="tablist" aria-label={t.home.categories.label}>
+      {CATEGORIES.map((c) => (
+        <button
+          key={c}
+          type="button"
+          role="tab"
+          aria-selected={c === value}
+          onClick={() => onChange(c)}
+          className={cn(
+            "h-9 shrink-0 rounded-full px-4 text-sm font-medium transition-colors active:scale-[0.97]",
+            c === value ? "bg-accent text-accent-ink" : "bg-surface-2 text-fg hover:bg-surface-3",
+          )}
+        >
+          {t.home.categories[c]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export default function Home() {
   const { favorites, playlists, history, channels, progress, status } = useLibrary();
   // Long videos started but not finished, most recent first: like YouTube's "Continue watching".
@@ -212,82 +303,94 @@ export default function Home() {
         .map((p) => p.track),
     [progress],
   );
+  const recentSongs = useMemo(() => history.filter((h) => h.kind !== "video"), [history]);
+  const recentVideos = useMemo(() => history.filter((h) => h.kind === "video"), [history]);
   const tap = usePlayer((s) => s.tap);
   const navigate = useNavigate();
   const t = useT();
   const show = useAppearance();
+  const [category, setCategoryState] = useState<Category>(readCategory);
+  const setCategory = (c: Category) => {
+    setCategoryState(c);
+    try {
+      sessionStorage.setItem(CATEGORY_KEY, c);
+    } catch {
+      /* this visit only */
+    }
+  };
   const empty = status === "ready" && !favorites.length && !playlists.length && !history.length && !channels.length;
+  const all = category === "all";
+  // In "All", the recent row mixes songs and videos; "Music" keeps to songs.
+  const recent = category === "music" ? recentSongs : history;
 
   return (
     <div className="pb-8">
       <PageHeader />
 
-      <div className="px-4 pt-2 pb-6 md:px-6 md:pt-8">
+      <div className="px-4 pt-2 pb-4 md:px-6 md:pt-8">
         <h1 className="text-[28px] leading-tight font-semibold tracking-tight md:text-4xl">{t.time.greeting(new Date().getHours())}</h1>
       </div>
 
+      <CategoryChips value={category} onChange={setCategory} />
+
       {status === "loading" && <TrackListSkeleton rows={6} />}
 
-      {empty && (
-        <div className="mx-4 flex flex-col items-start gap-5 rounded-[20px] bg-surface-2 p-6 ring-1 ring-line md:mx-6 md:flex-row md:items-center md:p-8">
-          <span className="grid size-16 shrink-0 place-items-center rounded-[18px] bg-accent text-accent-ink">
-            <LogoMark className="size-10" />
-          </span>
-          <div className="flex-1">
-            <p className="text-xl font-semibold tracking-tight">{t.home.startTitle}</p>
-            <p className="mt-1 max-w-[52ch] text-sm text-fg-2">{t.home.startBody}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate(paths.search)}
-            className="flex h-12 items-center gap-2 rounded-full bg-accent pr-6 pl-5 font-semibold text-accent-ink transition-transform active:scale-[0.97]"
-          >
-            <MagnifyingGlassIcon size={20} weight="bold" /> {t.common.searchMusic}
-          </button>
-        </div>
-      )}
-
-      {empty && show.homePopular && (
-        <div className="mt-10">
-          <PopularShelf />
-        </div>
-      )}
-
-      {!empty && status === "ready" && (
+      {status === "ready" && (
         <div className="flex flex-col gap-10">
-          {show.homeShortcuts && <div className="grid grid-cols-2 gap-2 px-4 md:px-6 lg:grid-cols-3 2xl:grid-cols-4">
-            <Shortcut
-              to={paths.favorites}
-              label={t.nav.favorites}
-              tracks={favorites}
-              cover={
-                <span className="grid size-full place-items-center bg-accent-soft text-accent-text">
-                  <HeartIcon size={24} weight="fill" />
-                </span>
-              }
-            />
-            <Shortcut
-              to={paths.history}
-              label={t.nav.recentlyPlayed}
-              tracks={history}
-              cover={
-                <span className="grid size-full place-items-center bg-surface-3 text-fg-2">
-                  <ClockCounterClockwiseIcon size={24} />
-                </span>
-              }
-            />
-            {playlists.slice(0, 6).map((p) => (
-              <Shortcut
-                key={p.id}
-                to={paths.playlist(p.id)}
-                label={p.name}
-                tracks={p.tracks}
-                cover={<Artwork src={p.tracks[0]?.thumb} className="size-full" />}
-              />
-            ))}
-          </div>}
+          {all && empty && (
+            <div className="mx-4 flex flex-col items-start gap-5 rounded-[20px] bg-surface-2 p-6 ring-1 ring-line md:mx-6 md:flex-row md:items-center md:p-8">
+              <span className="grid size-16 shrink-0 place-items-center rounded-[18px] bg-accent text-accent-ink">
+                <LogoMark className="size-10" />
+              </span>
+              <div className="flex-1">
+                <p className="text-xl font-semibold tracking-tight">{t.home.startTitle}</p>
+                <p className="mt-1 max-w-[52ch] text-sm text-fg-2">{t.home.startBody}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate(paths.search)}
+                className="flex h-12 items-center gap-2 rounded-full bg-accent pr-6 pl-5 font-semibold text-accent-ink transition-transform active:scale-[0.97]"
+              >
+                <MagnifyingGlassIcon size={20} weight="bold" /> {t.common.searchMusic}
+              </button>
+            </div>
+          )}
 
-          {resuming.length > 0 && (
+          {all && !empty && show.homeShortcuts && (
+            <div className="grid grid-cols-2 gap-2 px-4 md:px-6 lg:grid-cols-3 2xl:grid-cols-4">
+              <Shortcut
+                to={paths.favorites}
+                label={t.nav.favorites}
+                tracks={favorites}
+                cover={
+                  <span className="grid size-full place-items-center bg-accent-soft text-accent-text">
+                    <HeartIcon size={24} weight="fill" />
+                  </span>
+                }
+              />
+              <Shortcut
+                to={paths.history}
+                label={t.nav.recentlyPlayed}
+                tracks={history}
+                cover={
+                  <span className="grid size-full place-items-center bg-surface-3 text-fg-2">
+                    <ClockCounterClockwiseIcon size={24} />
+                  </span>
+                }
+              />
+              {playlists.slice(0, 6).map((p) => (
+                <Shortcut
+                  key={p.id}
+                  to={paths.playlist(p.id)}
+                  label={p.name}
+                  tracks={p.tracks}
+                  cover={<Artwork src={p.tracks[0]?.thumb} className="size-full" />}
+                />
+              ))}
+            </div>
+          )}
+
+          {(all || category === "videos" || category === "podcasts") && resuming.length > 0 && (
             <Section title={t.home.continueListening}>
               <div className="px-2 md:px-3">
                 <TrackList tracks={resuming} header={false} showAlbum={false} />
@@ -295,9 +398,11 @@ export default function Home() {
             </Section>
           )}
 
-          {show.homePopular && <PopularShelf />}
+          {(category === "music" || (all && show.homePopular)) && <PopularShelf />}
 
-          {channels.length > 0 && (
+          {category === "podcasts" && <PodcastShelf grid />}
+
+          {(all || category === "following") && channels.length > 0 && (
             <Section title={t.channels.fromYourChannels}>
               <div className="flex flex-col gap-4">
                 {channels.map((c) => (
@@ -307,9 +412,13 @@ export default function Home() {
             </Section>
           )}
 
-          {show.homeRecent && history.length > 0 && (
+          {category === "following" && !channels.length && (
+            <EmptyState icon={<UserCircleIcon size={28} />} title={t.home.noFollowing} body={t.home.noFollowingBody} />
+          )}
+
+          {(all ? show.homeRecent : category === "music") && recent.length > 0 && (
             <Section
-              title={t.nav.recentlyPlayed}
+              title={category === "music" ? t.home.recentSongs : t.nav.recentlyPlayed}
               action={
                 <Link to={paths.history} className="text-sm font-medium text-fg-2 hover:text-fg">
                   {t.home.seeAll}
@@ -317,14 +426,35 @@ export default function Home() {
               }
             >
               <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 md:scroll-px-6 md:px-6">
-                {history.slice(0, 16).map((t, i) => (
-                  <RecentCard key={t.id} track={t} onPlay={() => tap(history, i)} />
+                {recent.slice(0, 16).map((track, i) => (
+                  <RecentCard key={track.id} track={track} onPlay={() => tap(recent, i)} />
                 ))}
               </div>
             </Section>
           )}
 
-          {show.homeFavorites && favorites.length > 0 && (
+          {category === "videos" && (
+            <Section
+              title={t.home.recentVideos}
+              action={
+                recentVideos.length > 0 && (
+                  <Link to={paths.history} className="text-sm font-medium text-fg-2 hover:text-fg">
+                    {t.home.seeAll}
+                  </Link>
+                )
+              }
+            >
+              {recentVideos.length ? (
+                <div className="px-2 md:px-3">
+                  <TrackList tracks={recentVideos.slice(0, 20)} context={recentVideos} header={false} showAlbum={false} />
+                </div>
+              ) : (
+                <p className="px-4 text-sm text-fg-3 md:px-6">{t.home.noVideos}</p>
+              )}
+            </Section>
+          )}
+
+          {(all ? show.homeFavorites : category === "music") && favorites.length > 0 && (
             <Section
               title={t.home.yourFavorites}
               action={
@@ -338,6 +468,8 @@ export default function Home() {
               </div>
             </Section>
           )}
+
+          {all && <PodcastShelf />}
         </div>
       )}
     </div>

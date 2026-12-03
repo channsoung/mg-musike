@@ -69,6 +69,14 @@ export const km: Messages = {
     playAll: "ចាក់ទាំងអស់",
     popularFailed: "មិនអាចផ្ទុកតារាងបានទេ។ ចុចដើម្បីព្យាយាមម្ដងទៀត។",
     noChart: (country: string) => `YouTube មិនមានតារាងសម្រាប់ ${country} ទេ ដូច្នេះនេះជាតារាងទូទាំងពិភពលោក។`,
+    categories: { label: "បង្ហាញនៅទំព័រដើម", all: "ទាំងអស់", music: "តន្ត្រី", videos: "វីដេអូ", podcasts: "ផតខាស", following: "កំពុងតាមដាន" },
+    topPodcasts: "ផតខាសពេញនិយម",
+    topPodcastsNote: "កម្មវិធីដែលគេស្ដាប់ច្រើនបំផុតសប្ដាហ៍នេះ (តារាងអាមេរិករបស់ YouTube)",
+    recentSongs: "បទចម្រៀងដែលបានចាក់ថ្មីៗ",
+    recentVideos: "បានមើលថ្មីៗ",
+    noVideos: "វីដេអូដែលអ្នកមើលនឹងបង្ហាញនៅទីនេះ ព្រមទាំងកន្លែងដែលអ្នកមើលដល់។",
+    noFollowing: "មិនទាន់មានឆានែលទេ",
+    noFollowingBody: "បើកឆានែលរបស់វីដេអូ ហើយចុចតាមដាន ដើម្បីឃើញវីដេអូថ្មីៗរបស់វានៅទីនេះ។",
   },
 
   channels: {
@@ -389,6 +397,15 @@ export const km: Messages = {
     goToArtist: "ទៅកាន់សិល្បករ",
     noAlbum: "YouTube Music មិនបានបង្ហាញអាល់ប៊ុមសម្រាប់បទនេះទេ",
     noArtist: "YouTube Music មិនបានបង្ហាញទំព័រសិល្បករសម្រាប់បទនេះទេ",
+  },
+
+  podcast: {
+    kind: "ផតខាស",
+    fallbackName: "ផតខាស",
+    episodes: (n) => `${n} វគ្គ`,
+    playLatest: "ចាក់វគ្គថ្មីបំផុត",
+    openFailed: "មិនអាចបើកផតខាសនេះបានទេ",
+    noEpisodes: "មិនទាន់មានវគ្គទេ",
   },
 
   trackList: {
