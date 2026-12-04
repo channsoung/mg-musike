@@ -28,7 +28,7 @@ export function WatchedLabel({ id, className }: { id: string; className?: string
   });
   if (left === null) return null;
   return (
-    <span className={cn("shrink-0 font-medium", left === 0 ? "text-fg-3" : "text-danger", className)}>
+    <span className={cn("shrink-0 text-[11px] font-medium", left === 0 ? "text-fg-3" : "text-danger", className)}>
       {left === 0 ? t.trackList.watched : t.trackList.left(left)}
     </span>
   );

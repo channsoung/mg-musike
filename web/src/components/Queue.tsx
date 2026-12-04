@@ -1,4 +1,4 @@
-import { DotsSixVerticalIcon, QueueIcon, XIcon } from "@phosphor-icons/react";
+import { DotsSixVerticalIcon, PauseIcon, QueueIcon, XIcon } from "@phosphor-icons/react";
 import { Reorder, useDragControls } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import type { Track } from "../lib/types";
@@ -105,7 +105,15 @@ export function QueueList({ compact = false }: { compact?: boolean }) {
     return (
       <li key={`${track.id}-${i}`} className="group relative flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-surface-3">
         <button type="button" onClick={() => jumpTo(i)} className="absolute inset-0 rounded-xl" aria-label={t.common.playX(track.title)} />
-        <Artwork src={track.thumb} className="pointer-events-none size-10 rounded-[8px]" />
+        <span className="pointer-events-none relative shrink-0">
+          <Artwork src={track.thumb} className="size-10 rounded-[8px]" />
+          {/* Paused: the pause sign on the cover, so it's plain the track has stopped. */}
+          {isCurrent && !live && (
+            <span className="absolute inset-0 grid place-items-center rounded-[8px] bg-black/50 text-white">
+              <PauseIcon size={16} weight="fill" aria-hidden />
+            </span>
+          )}
+        </span>
         <div className="pointer-events-none min-w-0 flex-1">
           <Marquee text={track.title} active={isCurrent} className={cn("text-sm font-medium", isCurrent ? "text-accent-text" : "text-fg")} />
           <p className="truncate text-xs text-fg-2">{track.artist}</p>
