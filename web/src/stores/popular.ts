@@ -2,8 +2,8 @@ import { create } from "zustand";
 import { api } from "../lib/api";
 import type { Popular } from "../lib/types";
 
-/** Countries with YouTube Music charts offered on Home ("ZZ": the world). Cambodia has none, so isn't here. */
-export const COUNTRIES = ["ZZ", "US", "KR", "TH", "VN", "JP", "FR", "GB", "IN", "PH", "ID"] as const;
+/** Countries offered on Home ("ZZ": the world). Cambodia has no YouTube Music chart: the server builds one. */
+export const COUNTRIES = ["ZZ", "KH", "US", "KR", "TH", "VN", "JP", "FR", "GB", "IN", "PH", "ID"] as const;
 
 const KEY = "musike:popular-country";
 

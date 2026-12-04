@@ -1,4 +1,4 @@
-import { DotsThreeVerticalIcon } from "@phosphor-icons/react";
+import { DotsThreeVerticalIcon, PauseIcon } from "@phosphor-icons/react";
 import { memo, type MouseEvent } from "react";
 import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
@@ -47,7 +47,7 @@ export const VideoCard = memo(function VideoCard({ video, onPlay }: { video: Fee
         )}
         {isCurrent && (
           <span className="absolute inset-0 grid place-items-center bg-black/45">
-            <Equalizer live={isPlaying} />
+            {isPlaying ? <Equalizer live /> : <PauseIcon size={28} weight="fill" className="text-white" aria-hidden />}
           </span>
         )}
       </div>

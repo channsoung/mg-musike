@@ -72,6 +72,7 @@ export const en = {
     playAll: "Play all",
     popularFailed: "Couldn't load the chart. Tap to try again.",
     noChart: (country: string) => `YouTube has no chart for ${country}, so this is the worldwide one.`,
+    cambodiaNote: "YouTube has no Cambodia chart, so this is the most viewed Khmer music this month.",
     categories: { label: "Show on Home", all: "All", music: "Music", videos: "Videos", podcasts: "Podcasts", audiobooks: "Audiobooks", following: "Following" },
     khmerBooks: "Khmer audiobooks",
     englishBooks: "English audiobooks",

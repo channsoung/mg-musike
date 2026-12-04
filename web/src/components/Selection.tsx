@@ -1,4 +1,4 @@
-import { CheckIcon, HeartIcon, ListChecksIcon, PlayIcon, PlaylistIcon, VideoCameraIcon, XIcon } from "@phosphor-icons/react";
+import { CheckIcon, HeartIcon, ListChecksIcon, PauseIcon, PlayIcon, PlaylistIcon, VideoCameraIcon, XIcon } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
@@ -200,7 +200,7 @@ export function SelectableRow({
             isCurrent ? "opacity-100" : "opacity-0 group-hover/art:opacity-100 group-focus-visible/art:opacity-100",
           )}
         >
-          {isCurrent ? <Equalizer live={isPlaying} /> : <PlayIcon size={18} weight="fill" />}
+          {isCurrent ? isPlaying ? <Equalizer live /> : <PauseIcon size={18} weight="fill" /> : <PlayIcon size={18} weight="fill" />}
         </span>
       </button>
 

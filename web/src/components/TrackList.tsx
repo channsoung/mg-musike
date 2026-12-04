@@ -1,4 +1,4 @@
-import { ClockIcon, DotsThreeIcon, HeartIcon, VideoCameraIcon } from "@phosphor-icons/react";
+import { ClockIcon, DotsThreeIcon, HeartIcon, PauseIcon, VideoCameraIcon } from "@phosphor-icons/react";
 import { memo, type MouseEvent } from "react";
 import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
@@ -56,15 +56,16 @@ const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, i
       />
 
       <span className="pointer-events-none hidden justify-center font-mono text-[13px] text-fg-3 tabular-nums md:flex">
-        {isCurrent ? <Equalizer live={isPlaying} /> : position + 1}
+        {isCurrent ? isPlaying ? <Equalizer live /> : <PauseIcon size={14} weight="fill" className="text-accent-text" /> : position + 1}
       </span>
 
       <div className="pointer-events-none relative overflow-hidden rounded-[10px]">
         <Artwork src={track.thumb} className="size-11 rounded-[10px]" />
         <WatchedBar id={track.id} />
+        {/* The current track: bars while it plays, the pause sign once it's paused. */}
         {isCurrent && (
-          <span className="absolute inset-0 grid place-items-center rounded-[10px] bg-black/45 md:hidden">
-            <Equalizer live={isPlaying} />
+          <span className="absolute inset-0 grid place-items-center rounded-[10px] bg-black/45">
+            {isPlaying ? <Equalizer live /> : <PauseIcon size={20} weight="fill" className="text-white" aria-hidden />}
           </span>
         )}
       </div>

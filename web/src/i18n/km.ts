@@ -69,6 +69,7 @@ export const km: Messages = {
     playAll: "ចាក់ទាំងអស់",
     popularFailed: "មិនអាចផ្ទុកតារាងបានទេ។ ចុចដើម្បីព្យាយាមម្ដងទៀត។",
     noChart: (country: string) => `YouTube មិនមានតារាងសម្រាប់ ${country} ទេ ដូច្នេះនេះជាតារាងទូទាំងពិភពលោក។`,
+    cambodiaNote: "YouTube មិនមានតារាងសម្រាប់កម្ពុជាទេ ដូច្នេះនេះជាចម្រៀងខ្មែរដែលមានអ្នកមើលច្រើនបំផុតក្នុងខែនេះ។",
     categories: { label: "បង្ហាញនៅទំព័រដើម", all: "ទាំងអស់", music: "តន្ត្រី", videos: "វីដេអូ", podcasts: "ផតខាស", audiobooks: "សៀវភៅសំឡេង", following: "កំពុងតាមដាន" },
     khmerBooks: "សៀវភៅសំឡេងខ្មែរ",
     englishBooks: "សៀវភៅសំឡេងអង់គ្លេស",

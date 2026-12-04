@@ -1,4 +1,4 @@
-import { ArrowClockwiseIcon, CaretRightIcon, ClockCounterClockwiseIcon, HeartIcon, MagnifyingGlassIcon, PlayIcon, UserCircleIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, CaretRightIcon, ClockCounterClockwiseIcon, HeartIcon, MagnifyingGlassIcon, PauseIcon, PlayIcon, UserCircleIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Artwork } from "../components/Artwork";
@@ -20,6 +20,7 @@ import { COUNTRIES, usePopular } from "../stores/popular";
 import { useMixes } from "../stores/mixes";
 import { withoutBlocked } from "../lib/blocked";
 import { Cover } from "../components/Cover";
+import { Equalizer } from "../components/Brand";
 
 function Shortcut({ to, label, tracks, cover }: { to: string; label: string; tracks: Track[]; cover: ReactNode }) {
   const playList = usePlayer((s) => s.playList);
@@ -64,12 +65,19 @@ function RecentCard({ track, onPlay }: { track: Track; onPlay: () => void }) {
  *  video (an audiobook) with its length. */
 function ChartCard({ track, rank, onPlay }: { track: Track; rank?: number; onPlay: () => void }) {
   const current = usePlayer((s) => selectCurrent(s)?.id === track.id);
+  const playing = usePlayer((s) => s.status === "playing" || s.status === "loading");
   return (
     <button type="button" onClick={onPlay} className="group flex w-56 shrink-0 snap-start flex-col gap-2 text-left md:w-64">
       <span className="relative block">
         <span className={cn("relative block overflow-hidden rounded-[14px]", current && "ring-2 ring-accent")}>
           <Artwork src={track.thumb} fallback={track.art} className="aspect-video w-full" />
           <WatchedBar id={track.id} />
+          {/* The current track: bars while it plays, the pause sign once it's paused. */}
+          {current && (
+            <span className="absolute inset-0 grid place-items-center bg-black/45">
+              {playing ? <Equalizer live /> : <PauseIcon size={28} weight="fill" className="text-white" aria-hidden />}
+            </span>
+          )}
         </span>
         {rank ? (
           <span className="absolute top-2 left-2 grid h-7 min-w-7 place-items-center rounded-full bg-black/70 px-2 text-xs font-bold text-white tabular-nums">
@@ -161,6 +169,7 @@ function PopularShelf() {
       ) : (
         <>
           {chart && chart.country !== country && <p className="px-4 text-xs text-fg-3 md:px-6">{t.home.noChart(nameOf(country))}</p>}
+          {chart?.country === "KH" && <p className="px-4 text-xs text-fg-3 md:px-6">{t.home.cambodiaNote}</p>}
           {/* Keyed by country: another chart starts back at #1. */}
           <div key={country} className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 md:scroll-px-6 md:px-6">
             {tracks.slice(0, 30).map((track, i) => (
