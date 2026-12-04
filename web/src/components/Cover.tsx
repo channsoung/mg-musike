@@ -1,9 +1,9 @@
-import { ArrowCircleDownIcon, ClockCounterClockwiseIcon, HeartIcon } from "@phosphor-icons/react";
+import { ArrowCircleDownIcon, BookmarkSimpleIcon, ChartBarIcon, ClockCounterClockwiseIcon, HeartIcon, MagicWandIcon } from "@phosphor-icons/react";
 import { cn } from "../lib/format";
 import type { Track } from "../lib/types";
 import { Artwork } from "./Artwork";
 
-export type CoverKind = "playlist" | "favorites" | "history" | "downloads";
+export type CoverKind = "playlist" | "favorites" | "history" | "downloads" | "smart" | "stats" | "bookmarks";
 
 /** Playlist cover: a 2x2 mosaic from the first distinct covers, or a single cover / icon tile. */
 export function Cover({ kind, tracks, className, iconSize = 40 }: { kind: CoverKind; tracks: Track[]; className?: string; iconSize?: number }) {
@@ -18,6 +18,14 @@ export function Cover({ kind, tracks, className, iconSize = 40 }: { kind: CoverK
     return (
       <span className={cn("grid place-items-center bg-accent-soft text-accent-text", className)}>
         <ArrowCircleDownIcon size={iconSize} weight="fill" />
+      </span>
+    );
+  }
+  if (kind === "smart" || kind === "stats" || kind === "bookmarks") {
+    const Icon = kind === "smart" ? MagicWandIcon : kind === "stats" ? ChartBarIcon : BookmarkSimpleIcon;
+    return (
+      <span className={cn("grid place-items-center bg-surface-4 text-accent-text", className)}>
+        <Icon size={iconSize} weight="fill" />
       </span>
     );
   }

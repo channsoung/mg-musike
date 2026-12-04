@@ -1,4 +1,4 @@
-import type { AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 /**
  * What the app needs from a backend. The web app and the desktop app talk to the Musike server over HTTP
@@ -110,6 +110,10 @@ export interface MusikeApi {
   pushHistory(t: Track): Promise<{ history: Track[] }>;
   removeFromHistory(id: string): Promise<{ history: Track[] }>;
   clearHistory(): Promise<{ history: Track[] }>;
+  /** Replaces the saved moments in long tracks. */
+  setBookmarks(list: Bookmark[]): Promise<{ bookmarks: Bookmark[] }>;
+  /** Replaces the artists and channels not to recommend. */
+  setBlocked(list: Blocked[]): Promise<{ blocked: Blocked[] }>;
   /** Saves how far a long video was played (seconds); a negative position forgets it. */
   saveProgress(t: Track, position: number, duration: number): Promise<{ progress: Record<string, Progress> }>;
   createPlaylist(name: string, tracks?: Track[]): Promise<Playlist>;

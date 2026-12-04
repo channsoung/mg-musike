@@ -1,5 +1,5 @@
 import { msg } from "./i18n.js";
-import { ALBUM_ID, CHANNEL_ID, HttpError, VIDEO_ID, type FollowedChannel, type Library, type Playlist, type Progress, type Track } from "./types.js";
+import { ALBUM_ID, CHANNEL_ID, HttpError, VIDEO_ID, type Blocked, type Bookmark, type FollowedChannel, type Library, type Playlist, type Progress, type Track } from "./types.js";
 
 // No Node-only imports here: the Android app runs this same module, with its own storage.
 
@@ -61,6 +61,7 @@ export function sanitizeTrack(input: unknown): Track {
     ...(typeof t.artistId === "string" && CHANNEL_ID.test(t.artistId) ? { artistId: t.artistId } : {}),
     ...(typeof t.albumId === "string" && ALBUM_ID.test(t.albumId) ? { albumId: t.albumId } : {}),
     ...(typeof t.playedAt === "number" && Number.isFinite(t.playedAt) && t.playedAt > 0 ? { playedAt: Math.round(t.playedAt) } : {}),
+    ...(typeof t.plays === "number" && Number.isFinite(t.plays) && t.plays >= 1 ? { plays: Math.min(1e6, Math.round(t.plays)) } : {}),
   };
 }
 
@@ -100,7 +101,10 @@ export async function removeFavorite(id: string): Promise<Track[]> {
 
 export async function pushHistory(track: Track): Promise<Track[]> {
   const lib = await load();
-  const entry = { ...track, playedAt: track.playedAt ?? Date.now() };
+  const before = lib.history.find((t) => t.id === track.id);
+  // Counts every play (the app sends what it counted; an older app sends none, so it's counted here).
+  const plays = Math.max(track.plays ?? 0, (before?.plays ?? 0) + 1);
+  const entry = { ...track, playedAt: track.playedAt ?? Date.now(), plays };
   lib.history = [entry, ...lib.history.filter((t) => t.id !== track.id)].slice(0, HISTORY_LIMIT);
   await persist();
   return lib.history;
@@ -125,7 +129,8 @@ function mergeHistory(mine: Track[], theirs: Track[]): Track[] {
   const byId = new Map<string, Track>();
   for (const t of [...mine, ...theirs]) {
     const had = byId.get(t.id);
-    if (!had || (t.playedAt ?? 0) > (had.playedAt ?? 0)) byId.set(t.id, t);
+    if (!had || (t.playedAt ?? 0) > (had.playedAt ?? 0)) byId.set(t.id, { ...t, plays: Math.max(t.plays ?? 1, had?.plays ?? 1) });
+    else if ((t.plays ?? 0) > (had.plays ?? 0)) byId.set(t.id, { ...had, plays: t.plays });
   }
   return [...byId.values()].sort((a, b) => (b.playedAt ?? 0) - (a.playedAt ?? 0)).slice(0, HISTORY_LIMIT);
 }
@@ -219,6 +224,61 @@ export async function removeFromPlaylist(pid: string, trackId: string): Promise<
   return p;
 }
 
+// Bookmarks and the "don't recommend" list: the app sends the whole list each time.
+
+const MAX_BOOKMARKS = 1000;
+const MAX_BLOCKED = 500;
+
+function cleanBookmark(input: unknown): Bookmark | null {
+  const b = (input ?? {}) as Record<string, unknown>;
+  const id = str(b.id, 64);
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+  const position = num(b.position);
+  const at = num(b.at);
+  if (!/^[\w-]{6,64}$/.test(id) || position === null || at === null) return null;
+  try {
+    const note = str(b.note, 200).trim();
+    return { id, track: sanitizeTrack(b.track), position: Math.round(position), ...(note ? { note } : {}), at };
+  } catch {
+    return null;
+  }
+}
+
+function cleanBlocked(input: unknown): Blocked | null {
+  const b = (input ?? {}) as Record<string, unknown>;
+  const key = str(b.key, 220).trim();
+  const name = str(b.name, 200).trim();
+  if (!key || !name) return null;
+  return { key, name, kind: b.kind === "channel" ? "channel" : "artist" };
+}
+
+function cleanList<T>(input: unknown, clean: (v: unknown) => T | null, keyOf: (v: T) => string, limit: number): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const raw of Array.isArray(input) ? input.slice(0, limit * 2) : []) {
+    const v = clean(raw);
+    if (!v || seen.has(keyOf(v))) continue;
+    seen.add(keyOf(v));
+    out.push(v);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export async function setBookmarks(input: unknown): Promise<Bookmark[]> {
+  const lib = await load();
+  lib.bookmarks = cleanList(input, cleanBookmark, (b) => b.id, MAX_BOOKMARKS);
+  await persist();
+  return lib.bookmarks;
+}
+
+export async function setBlocked(input: unknown): Promise<Blocked[]> {
+  const lib = await load();
+  lib.blocked = cleanList(input, cleanBlocked, (b) => b.key, MAX_BLOCKED);
+  await persist();
+  return lib.blocked;
+}
+
 // Followed channels
 
 const MAX_CHANNELS = 200;
@@ -299,6 +359,8 @@ function cleanLibrary(input: unknown): Library {
     history: cleanTracks(lib.history, HISTORY_LIMIT),
     channels,
     progress: trimProgress(progress),
+    bookmarks: cleanList(lib.bookmarks, cleanBookmark, (b) => b.id, MAX_BOOKMARKS),
+    blocked: cleanList(lib.blocked, cleanBlocked, (b) => b.key, MAX_BLOCKED),
   };
 }
 
@@ -364,6 +426,9 @@ export async function importLibrary(input: unknown, mode: "merge" | "replace"): 
     if (!progress[id] || progress[id].at < entry.at) progress[id] = entry;
   }
   lib.progress = trimProgress(progress);
+  // Bookmarks and the "don't recommend" list: everything from both.
+  lib.bookmarks = cleanList([...(lib.bookmarks ?? []), ...(incoming.bookmarks ?? [])], cleanBookmark, (b) => b.id, MAX_BOOKMARKS);
+  lib.blocked = cleanList([...(lib.blocked ?? []), ...(incoming.blocked ?? [])], cleanBlocked, (b) => b.key, MAX_BLOCKED);
   await persist();
   return result;
 }

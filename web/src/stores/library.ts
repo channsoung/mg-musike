@@ -1,12 +1,21 @@
 import { create } from "zustand";
 import { getT } from "../i18n";
 import { api } from "../lib/api";
-import type { FollowedChannel, Library, Playlist, Progress, Track } from "../lib/types";
+import { blockFor } from "../lib/blocked";
+import type { Blocked, Bookmark, FollowedChannel, Library, Playlist, Progress, Track } from "../lib/types";
 import { toast } from "./ui";
 
 interface LibraryState extends Library {
   channels: FollowedChannel[];
   progress: Record<string, Progress>;
+  bookmarks: Bookmark[];
+  blocked: Blocked[];
+  /** Saves a moment of a track (seconds), with optional words. */
+  addBookmark: (track: Track, position: number, note?: string) => void;
+  removeBookmark: (id: string) => void;
+  /** Stops recommending this track's artist (songs) or channel (videos). */
+  block: (track: Track, kind: Blocked["kind"]) => void;
+  unblock: (key: string) => void;
   /** Where a long video was left (seconds); a negative position forgets it. */
   saveProgress: (t: Track, position: number, duration: number) => void;
   status: "idle" | "loading" | "ready" | "error";
@@ -49,6 +58,8 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   history: [],
   channels: [],
   progress: {},
+  bookmarks: [],
+  blocked: [],
   status: "idle",
   historyPaused: readPaused(),
 
@@ -56,7 +67,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     set({ status: "loading" });
     try {
       const lib = await api.library();
-      set({ ...lib, channels: lib.channels ?? [], progress: lib.progress ?? {}, status: "ready" });
+      set({ ...lib, channels: lib.channels ?? [], progress: lib.progress ?? {}, bookmarks: lib.bookmarks ?? [], blocked: lib.blocked ?? [], status: "ready" });
     } catch {
       set({ status: "error" });
     }
@@ -122,8 +133,9 @@ export const useLibrary = create<LibraryState>((set, get) => ({
 
   recordPlay: (track) => {
     if (get().historyPaused) return;
-    const { playedAt: _, ...clean } = track;
-    const entry = { ...clean, playedAt: Date.now() };
+    const { playedAt: _, plays: __, ...clean } = track;
+    const before = get().history.find((t) => t.id === track.id);
+    const entry = { ...clean, playedAt: Date.now(), plays: (before?.plays ?? 0) + 1 };
     set((s) => ({ history: [entry, ...s.history.filter((t) => t.id !== track.id)].slice(0, 500) }));
     api.pushHistory(entry).catch(() => {});
   },
@@ -160,6 +172,43 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     } catch {
       /* this session only */
     }
+  },
+
+  addBookmark: (track, position, note) => {
+    const { playedAt: _, plays: __, ...clean } = track;
+    const mark: Bookmark = { id: crypto.randomUUID(), track: clean, position: Math.round(position), ...(note?.trim() ? { note: note.trim() } : {}), at: Date.now() };
+    const bookmarks = [mark, ...get().bookmarks];
+    set({ bookmarks });
+    api.setBookmarks(bookmarks).catch(() => {});
+    toast(getT().bookmarks.added);
+  },
+
+  removeBookmark: (id) => {
+    const bookmarks = get().bookmarks.filter((b) => b.id !== id);
+    set({ bookmarks });
+    api.setBookmarks(bookmarks).catch(() => {});
+  },
+
+  block: (track, kind) => {
+    const entry = blockFor(track, kind);
+    const prev = get().blocked;
+    const blocked = [entry, ...prev.filter((b) => b.key !== entry.key)];
+    set({ blocked });
+    api.setBlocked(blocked).catch(() => {});
+    const t = getT();
+    toast(t.blocked.done(entry.name), "info", {
+      label: t.toasts.undo,
+      run: () => {
+        set({ blocked: prev });
+        api.setBlocked(prev).catch(() => {});
+      },
+    });
+  },
+
+  unblock: (key) => {
+    const blocked = get().blocked.filter((b) => b.key !== key);
+    set({ blocked });
+    api.setBlocked(blocked).catch(() => {});
   },
 
   clearHistory: () => {

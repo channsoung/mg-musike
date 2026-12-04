@@ -17,6 +17,9 @@ import { useAppearance } from "../stores/appearance";
 import { newCount, useChannels } from "../stores/channels";
 import { useLibrary } from "../stores/library";
 import { COUNTRIES, usePopular } from "../stores/popular";
+import { useMixes } from "../stores/mixes";
+import { withoutBlocked } from "../lib/blocked";
+import { Cover } from "../components/Cover";
 
 function Shortcut({ to, label, tracks, cover }: { to: string; label: string; tracks: Track[]; cover: ReactNode }) {
   const playList = usePlayer((s) => s.playList);
@@ -113,8 +116,9 @@ function PopularShelf() {
     }
   }, [lang]);
   const nameOf = (c: string) => (c === "ZZ" ? t.home.worldwide : (names?.of(c) ?? c));
+  const blocked = useLibrary((s) => s.blocked);
   const chart = state?.status === "ok" ? state.chart : null;
-  const tracks = chart?.tracks ?? [];
+  const tracks = useMemo(() => withoutBlocked(chart?.tracks ?? [], blocked), [chart, blocked]);
 
   return (
     <Section
@@ -267,6 +271,7 @@ function AudiobookShelves() {
   const t = useT();
   const books = useRemote<Audiobooks>("audiobooks", () => api.audiobooks());
   const tap = usePlayer((s) => s.tap);
+  const blocked = useLibrary((s) => s.blocked);
   if (books.status !== "ok") {
     return (
       <Section title={t.home.khmerBooks}>
@@ -285,8 +290,8 @@ function AudiobookShelves() {
     );
   }
   const rows: [string, Track[]][] = [
-    [t.home.khmerBooks, books.data.khmer],
-    [t.home.englishBooks, books.data.english],
+    [t.home.khmerBooks, withoutBlocked(books.data.khmer, blocked)],
+    [t.home.englishBooks, withoutBlocked(books.data.english, blocked)],
   ];
   return (
     <>
@@ -304,6 +309,48 @@ function AudiobookShelves() {
           ),
       )}
     </>
+  );
+}
+
+/** "Made for you": mixes built around the artists you play most (stores/mixes.ts). */
+function MadeForYouShelf() {
+  const t = useT();
+  const history = useLibrary((s) => s.history);
+  const blocked = useLibrary((s) => s.blocked);
+  const mixes = useMixes((s) => s.mixes);
+  const status = useMixes((s) => s.status);
+  const load = useMixes((s) => s.load);
+  const tap = usePlayer((s) => s.tap);
+
+  useEffect(() => {
+    void load(history, blocked);
+  }, [history, blocked, load]);
+
+  if (!mixes.length && status !== "loading") return null;
+  return (
+    <Section title={t.home.madeForYou}>
+      {!mixes.length ? (
+        <div className="flex gap-4 overflow-hidden px-4 md:px-6">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="aspect-square w-36 shrink-0 animate-pulse rounded-[14px] bg-surface-2 md:w-44" />
+          ))}
+        </div>
+      ) : (
+        <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 md:scroll-px-6 md:px-6">
+          {mixes.map((mix) => (
+            <button key={mix.artist} type="button" onClick={() => tap(mix.tracks, 0)} className="group flex w-36 shrink-0 snap-start flex-col gap-2 text-left md:w-44">
+              <span className="relative block">
+                <Cover kind="playlist" tracks={mix.tracks} className="aspect-square w-full rounded-[14px]" />
+                <span className="absolute inset-x-0 bottom-0 rounded-b-[14px] bg-linear-to-t from-black/80 to-transparent px-3 pt-8 pb-2.5 text-sm font-bold text-white">
+                  {t.home.mixOf(mix.artist)}
+                </span>
+              </span>
+              <span className="line-clamp-2 text-xs text-fg-2">{mix.artists.join(", ")}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </Section>
   );
 }
 
@@ -451,6 +498,8 @@ export default function Home() {
               </div>
             </Section>
           )}
+
+          {(all || category === "music") && <MadeForYouShelf />}
 
           {(category === "music" || (all && show.homePopular)) && <PopularShelf />}
 

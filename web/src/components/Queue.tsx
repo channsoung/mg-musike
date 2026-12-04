@@ -1,10 +1,70 @@
-import { QueueIcon, XIcon } from "@phosphor-icons/react";
+import { DotsSixVerticalIcon, QueueIcon, XIcon } from "@phosphor-icons/react";
+import { Reorder, useDragControls } from "motion/react";
+import { useEffect, useMemo, useState } from "react";
+import type { Track } from "../lib/types";
 import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
 import { usePlayer } from "../player/player";
 import { Artwork } from "./Artwork";
 import { Marquee } from "./Marquee";
 import { Equalizer } from "./Brand";
+
+/** Stable keys for the tracks after the current one (the same track can be queued twice). */
+function keysFor(tracks: Track[]): string[] {
+  const seen = new Map<string, number>();
+  return tracks.map((t) => {
+    const n = (seen.get(t.id) ?? 0) + 1;
+    seen.set(t.id, n);
+    return `${t.id}#${n}`;
+  });
+}
+
+/** One row of Up Next that can be dragged by its handle to a new place. */
+function UpcomingRow({ value, track, onPlay, onRemove, onDrop }: { value: string; track: Track; onPlay: () => void; onRemove: () => void; onDrop: () => void }) {
+  const t = useT();
+  const drag = useDragControls();
+  return (
+    <Reorder.Item
+      value={value}
+      dragListener={false}
+      dragControls={drag}
+      onDragEnd={onDrop}
+      className="group relative flex items-center gap-2 rounded-xl bg-transparent py-1.5 pr-2 pl-0.5 hover:bg-surface-3 data-[dragging]:bg-surface-3"
+      whileDrag={{ scale: 1.02, boxShadow: "0 12px 30px rgb(0 0 0 / 0.35)", zIndex: 20 }}
+    >
+      <button type="button" onClick={onPlay} className="absolute inset-0 rounded-xl" aria-label={t.common.playX(track.title)} />
+      <span
+        onPointerDown={(e) => {
+          // The phone's player sheet also drags: this drag is the row's only.
+          e.stopPropagation();
+          drag.start(e);
+        }}
+        aria-label={t.queue.dragToReorder}
+        title={t.queue.dragToReorder}
+        className="relative z-10 grid h-10 w-7 shrink-0 cursor-grab touch-none place-items-center text-fg-3 hover:text-fg active:cursor-grabbing"
+      >
+        <DotsSixVerticalIcon size={18} weight="bold" />
+      </span>
+      <Artwork src={track.thumb} className="pointer-events-none size-10 rounded-[8px]" />
+      <div className="pointer-events-none min-w-0 flex-1">
+        <Marquee text={track.title} className="text-sm font-medium text-fg" />
+        <p className="truncate text-xs text-fg-2">{track.artist}</p>
+      </div>
+      <span className="pointer-events-none font-mono text-xs text-fg-3 tabular-nums group-hover:hidden max-md:hidden">
+        {track.duration ? formatTime(track.duration) : ""}
+      </span>
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={t.queue.removeX(track.title)}
+        title={t.queue.remove}
+        className="relative z-10 hidden size-8 place-items-center rounded-full text-fg-2 hover:bg-surface-4 hover:text-fg group-hover:grid max-md:grid"
+      >
+        <XIcon size={16} />
+      </button>
+    </Reorder.Item>
+  );
+}
 
 export function QueueList({ compact = false }: { compact?: boolean }) {
   const t = useT();
@@ -16,9 +76,17 @@ export function QueueList({ compact = false }: { compact?: boolean }) {
   const clearUpcoming = usePlayer((s) => s.clearUpcoming);
   const autoRadio = usePlayer((s) => s.autoRadio);
   const setAutoRadio = usePlayer((s) => s.setAutoRadio);
+  const reorderUpcoming = usePlayer((s) => s.reorderUpcoming);
 
   const current = queue[index];
-  const upcoming = queue.slice(index + 1);
+  const upcoming = useMemo(() => queue.slice(index + 1), [queue, index]);
+  const byKey = useMemo(() => {
+    const keys = keysFor(upcoming);
+    return new Map(keys.map((k, i) => [k, upcoming[i]]));
+  }, [upcoming]);
+  // The order shown while dragging; given to the player when the row is dropped.
+  const [order, setOrder] = useState<string[]>(() => [...byKey.keys()]);
+  useEffect(() => setOrder([...byKey.keys()]), [byKey]);
 
   if (!current) {
     return (
@@ -83,7 +151,23 @@ export function QueueList({ compact = false }: { compact?: boolean }) {
           )}
         </div>
         {upcoming.length ? (
-          <ul>{upcoming.map((_, k) => row(index + 1 + k, false))}</ul>
+          <Reorder.Group axis="y" values={order} onReorder={setOrder} as="ul">
+            {order.map((key) => {
+              const track = byKey.get(key);
+              if (!track) return null;
+              const at = () => index + 1 + upcoming.indexOf(track);
+              return (
+                <UpcomingRow
+                  key={key}
+                  value={key}
+                  track={track}
+                  onPlay={() => jumpTo(at())}
+                  onRemove={() => removeAt(at())}
+                  onDrop={() => reorderUpcoming(order.map((k) => byKey.get(k)!).filter(Boolean))}
+                />
+              );
+            })}
+          </Reorder.Group>
         ) : (
           <p className="px-2 text-sm text-fg-2">
             {t.queue.nothingQueued} {autoRadio ? t.queue.radioContinues : ""}

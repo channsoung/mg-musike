@@ -112,6 +112,8 @@ export const api: MusikeApi = {
       return details(id, getLang());
     }, signal),
   channelFeed: (id, signal) => call(() => channelFeed(id, getLang()), signal),
+  setBookmarks: (list) => call(async () => ({ bookmarks: await library.setBookmarks(list) })),
+  setBlocked: (list) => call(async () => ({ blocked: await library.setBlocked(list) })),
   followChannel: (c) => call(async () => ({ channels: await library.followChannel(c) })),
   unfollowChannel: (id) => call(async () => ({ channels: await library.unfollowChannel(id) })),
   prepare: (id, signal) =>

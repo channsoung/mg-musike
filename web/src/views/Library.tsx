@@ -12,6 +12,8 @@ import type { Track } from "../lib/types";
 import { useShallow } from "zustand/react/shallow";
 import { formatBytes, useDownloads } from "../stores/downloads";
 import { useLibrary } from "../stores/library";
+import { SMART_IDS, smartTracks } from "../lib/smart";
+import { useMemo } from "react";
 
 function Entry({ to, name, kind, tracks, sub }: { to: string; name: string; kind: CoverKind; tracks: Track[]; sub: string }) {
   return (
@@ -36,7 +38,11 @@ function Entry({ to, name, kind, tracks, sub }: { to: string; name: string; kind
 }
 
 export default function Library() {
-  const { favorites, playlists, history, channels, createPlaylist } = useLibrary();
+  const { favorites, playlists, history, channels, progress, bookmarks, createPlaylist } = useLibrary();
+  const smart = useMemo(
+    () => SMART_IDS.map((id) => ({ id, tracks: smartTracks(id, { history, favorites, progress }) })),
+    [history, favorites, progress],
+  );
   const downloads = useDownloads(useShallow((s) => ({ available: s.available, entries: s.entries })));
   const downloadList = Object.values(downloads.entries);
   const [creating, setCreating] = useState(false);
@@ -75,6 +81,8 @@ export default function Library() {
       <ul className="grid grid-cols-1 gap-1 px-2 pt-2 md:grid-cols-3 md:gap-2 md:px-4 lg:grid-cols-4 2xl:grid-cols-6">
         <Entry to={paths.favorites} name={t.nav.favorites} kind="favorites" tracks={favorites} sub={t.common.tracks(favorites.length)} />
         <Entry to={paths.history} name={t.nav.recentlyPlayed} kind="history" tracks={history} sub={t.common.tracks(history.length)} />
+        <Entry to={paths.stats} name={t.stats.title} kind="stats" tracks={[]} sub={t.stats.sub} />
+        <Entry to={paths.bookmarks} name={t.bookmarks.title} kind="bookmarks" tracks={[]} sub={t.bookmarks.count(bookmarks.length)} />
         {downloads.available && (
           <Entry
             to={paths.downloads}
@@ -101,6 +109,22 @@ export default function Library() {
           {t.library.noPlaylists}
         </p>
       )}
+
+      <section className="pt-8">
+        <h2 className="px-4 pb-2 text-lg font-semibold tracking-tight md:px-6">{t.smart.sectionTitle}</h2>
+        <ul className="grid grid-cols-1 gap-1 px-2 md:grid-cols-3 md:gap-2 md:px-4 lg:grid-cols-4 2xl:grid-cols-6">
+          {smart.map((s) => (
+            <Entry
+              key={s.id}
+              to={paths.smart(s.id)}
+              name={t.smart[s.id].title}
+              kind={s.tracks.length >= 4 ? "playlist" : "smart"}
+              tracks={s.tracks}
+              sub={t.common.tracks(s.tracks.length)}
+            />
+          ))}
+        </ul>
+      </section>
 
       {channels.length > 0 && (
         <section className="pt-8">

@@ -65,7 +65,7 @@ export default function History() {
     return [...found].sort((a, b) => (b.playedAt ?? 0) - (a.playedAt ?? 0));
   }, [history, query, filter, progress]);
   // What a row plays: without the play time, which belongs to the history entry, not the track.
-  const queue = useMemo(() => list.map(({ playedAt: _, ...track }) => track), [list]);
+  const queue = useMemo(() => list.map(({ playedAt: _, plays: __, ...track }) => track), [list]);
 
   const sections = useMemo(() => {
     const today = dayOf(Date.now());

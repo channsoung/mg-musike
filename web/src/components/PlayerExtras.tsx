@@ -1,8 +1,9 @@
-import { CheckIcon, GaugeIcon, MoonIcon, RadioIcon } from "@phosphor-icons/react";
+import { BookmarkSimpleIcon, CheckIcon, GaugeIcon, MoonIcon, PlayIcon, RadioIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
 import { SPEEDS, selectCurrent, speedKind, usePlayer } from "../player/player";
+import { useLibrary } from "../stores/library";
 import { Modal } from "./Modal";
 
 const SLEEP_MINUTES = [15, 30, 45, 60, 90] as const;
@@ -39,6 +40,72 @@ function Option({ selected, onClick, children }: { selected: boolean; onClick: (
   );
 }
 
+/** The current track's bookmarks: add one at the current moment (with optional words), jump to one, remove one. */
+function BookmarksMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
+  const track = usePlayer(selectCurrent);
+  const position = usePlayer((s) => s.position);
+  const seek = usePlayer((s) => s.seek);
+  const all = useLibrary((s) => s.bookmarks);
+  const add = useLibrary((s) => s.addBookmark);
+  const remove = useLibrary((s) => s.removeBookmark);
+  const [note, setNote] = useState("");
+  if (!track) return null;
+  const marks = all.filter((b) => b.track.id === track.id).sort((a, b) => a.position - b.position);
+  return (
+    <Modal open={open} onClose={onClose} title={t.bookmarks.title}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          add(track, position, note);
+          setNote("");
+        }}
+        className="flex flex-col gap-2"
+      >
+        <input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={200}
+          placeholder={t.bookmarks.notePlaceholder}
+          aria-label={t.bookmarks.notePlaceholder}
+          className="h-11 rounded-xl border border-line-strong bg-surface-2 px-3 text-[16px] placeholder:text-fg-3 focus:border-accent focus:outline-none"
+        />
+        <button type="submit" className="flex h-11 items-center justify-center gap-2 rounded-full bg-accent text-sm font-semibold text-accent-ink">
+          <BookmarkSimpleIcon size={18} weight="fill" /> {t.bookmarks.addAt(formatTime(position))}
+        </button>
+      </form>
+      {marks.length > 0 && (
+        <ul className="mt-4 flex flex-col">
+          {marks.map((b) => (
+            <li key={b.id} className="flex items-center gap-1 rounded-xl hover:bg-surface-3">
+              <button
+                type="button"
+                onClick={() => {
+                  seek(b.position);
+                  onClose();
+                }}
+                className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left"
+              >
+                <PlayIcon size={14} weight="fill" className="shrink-0 text-accent-text" />
+                <span className="font-mono text-sm tabular-nums">{formatTime(b.position)}</span>
+                {b.note && <span className="min-w-0 truncate text-sm text-fg-2">{b.note}</span>}
+              </button>
+              <button
+                type="button"
+                onClick={() => remove(b.id)}
+                aria-label={t.bookmarks.remove}
+                className="mr-1 grid size-9 shrink-0 place-items-center rounded-full text-fg-3 hover:text-fg"
+              >
+                <TrashIcon size={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Modal>
+  );
+}
+
 /** Time left on the sleep timer, ticking every second while it runs. */
 function useSleepLeft(endsAt: number | null): number | null {
   const [, tick] = useState(0);
@@ -63,7 +130,12 @@ export function PlayerExtras({ className, radio = false }: { className?: string;
   const setSpeed = usePlayer((s) => s.setSpeed);
   const setSleep = usePlayer((s) => s.setSleep);
   const startRadio = usePlayer((s) => s.startRadio);
-  const [menu, setMenu] = useState<"speed" | "sleep" | null>(null);
+  const [menu, setMenu] = useState<"speed" | "sleep" | "bookmarks" | null>(null);
+  const duration = usePlayer((s) => s.duration);
+  const allMarks = useLibrary((s) => s.bookmarks);
+  const marks = track ? allMarks.filter((b) => b.track.id === track.id).sort((a, b) => a.position - b.position) : [];
+  // Bookmarks are for long listening: books, news shows, talks, mixes (ten minutes or more).
+  const long = (duration || track?.duration || 0) >= 600;
   const left = useSleepLeft(sleep.endsAt);
 
   const kind = speedKind(track);
@@ -79,6 +151,11 @@ export function PlayerExtras({ className, radio = false }: { className?: string;
       <Pill active={sleeping} onClick={() => setMenu("sleep")} label={t.player.sleepTimer}>
         <MoonIcon size={16} weight={sleeping ? "fill" : "regular"} /> {sleepLabel}
       </Pill>
+      {track && (long || marks.length > 0) && (
+        <Pill active={marks.length > 0} onClick={() => setMenu("bookmarks")} label={t.bookmarks.title}>
+          <BookmarkSimpleIcon size={16} weight={marks.length ? "fill" : "regular"} /> {marks.length || t.bookmarks.short}
+        </Pill>
+      )}
       {radio && track && (
         <Pill onClick={() => void startRadio(track)} label={t.nowPlaying.startRadio}>
           <RadioIcon size={16} /> {t.player.radio}
@@ -102,6 +179,8 @@ export function PlayerExtras({ className, radio = false }: { className?: string;
         </div>
         <p className="px-3 pt-2 text-xs text-fg-3">{t.player.speedNote}</p>
       </Modal>
+
+      {track && <BookmarksMenu open={menu === "bookmarks"} onClose={() => setMenu(null)} />}
 
       <Modal open={menu === "sleep"} onClose={() => setMenu(null)} title={t.player.sleepTimer}>
         <div role="menu" className="flex flex-col">

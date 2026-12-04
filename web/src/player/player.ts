@@ -11,6 +11,7 @@ import {
   type ErrorCode,
 } from "../lib/api";
 import { createAudio, nativeSleep } from "../lib/audio";
+import { withoutBlocked } from "../lib/blocked";
 import { formatTime, shuffled } from "../lib/format";
 import type { Track } from "../lib/types";
 import { useLibrary } from "../stores/library";
@@ -56,6 +57,15 @@ interface PlayerState {
   sleep: { endsAt: number | null; atTrackEnd: boolean };
   /** How far the ⟲ / ⟳ buttons jump (seconds). */
   skipSeconds: number;
+  /** Seconds songs fade out at their end and the next fades in (0: off). Not for videos and talks. */
+  crossfade: number;
+  /** Gets the next track ready before this one ends and moves on without waiting for the very end. */
+  gapless: boolean;
+
+  setCrossfade: (seconds: number) => void;
+  setGapless: (on: boolean) => void;
+  /** Plays a track from a moment (a bookmark). */
+  playAt: (track: Track, position: number) => void;
 
   setSkipSeconds: (seconds: number) => void;
   /** Jumps back (-1) or ahead (+1) by skipSeconds. */
@@ -71,6 +81,8 @@ interface PlayerState {
   playNext: (track: Track) => void;
   addToQueue: (track: Track) => void;
   removeAt: (i: number) => void;
+  /** Puts the tracks after the current one in this new order (dragging in Up Next). */
+  reorderUpcoming: (tracks: Track[]) => void;
   jumpTo: (i: number) => void;
   /** Loads the current track again from where it is (its source changed, e.g. its download was removed). */
   restream: () => void;
@@ -140,6 +152,8 @@ let recordedToken = -1;
 const STORAGE_KEY = "musike:player";
 /** The jump lengths offered for ⟲ / ⟳ (seconds). */
 export const SKIPS = [5, 10, 15, 30];
+/** The crossfade lengths offered (seconds; 0 is off). */
+export const CROSSFADES = [0, 3, 6, 10];
 /** From this length (seconds) the lock screen shows ⟲ / ⟳ instead of previous / next. */
 const LONG_FOR_SKIP = 10 * 60;
 
@@ -158,6 +172,8 @@ interface Saved {
   speeds: Speeds;
   levelling: boolean;
   skipSeconds: number;
+  crossfade: number;
+  gapless: boolean;
 }
 
 function readSaved(): Partial<Saved> {
@@ -234,8 +250,54 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const track = s.queue[s.index];
     const loudness = s.levelling && track && loudnessOf ? loudnessOf(track.id) : null;
     const gain = loudness !== null && loudness > 0 ? Math.pow(10, -loudness / 20) : 1;
-    audio.volume = videoEl.volume = Math.max(0, Math.min(1, s.volume * gain));
+    audio.volume = videoEl.volume = Math.max(0, Math.min(1, s.volume * gain * fadeGain));
   }
+
+  // Crossfade: a song fades out over its last seconds, and the next one, started automatically, fades in. (One player
+  // plays at a time, on iPhone the native one, so the two fades follow each other rather than overlap.)
+  let fadeGain = 1;
+  let fadingIn = false;
+  let endedToken = -1;
+  let endedAt = 0;
+  let warmedToken = -1;
+
+  const hasNext = () => {
+    const s = get();
+    return s.repeat !== "one" && (s.index < s.queue.length - 1 || s.repeat === "all" || s.autoRadio);
+  };
+
+  /** On every position update: the fade's volume, and gapless's early move to the next track. */
+  function transitionTick(media: HTMLMediaElement) {
+    const s = get();
+    const track = s.queue[s.index];
+    const d = s.duration;
+    const pos = media.currentTime;
+    if (!track || !d || s.status !== "playing") return;
+    const left = d - pos;
+
+    let gain = 1;
+    if (s.crossfade > 0 && track.kind !== "video" && s.mediaKind === "audio") {
+      if (hasNext() && d > s.crossfade * 3 && left <= s.crossfade) gain = Math.max(0, left / s.crossfade);
+      if (fadingIn) {
+        if (pos < s.crossfade) gain = Math.min(gain, pos / s.crossfade);
+        else fadingIn = false;
+      }
+    } else fadingIn = false;
+    if (Math.abs(gain - fadeGain) > 0.02 || (gain === 1 && fadeGain !== 1)) {
+      fadeGain = gain;
+      applyVolume();
+    }
+
+    if (!s.gapless || !hasNext()) return;
+    // Twenty seconds before the end the next track is resolved again, so its stream is fresh when it's needed.
+    const upcoming = s.queue[s.index + 1];
+    if (upcoming && left <= 20 && warmedToken !== token) {
+      warmedToken = token;
+      api.prepare(upcoming.id).catch(() => {});
+    }
+    if (left <= 0.3) onEnded();
+  }
+
 
   let sleepTimer: ReturnType<typeof setInterval> | undefined;
   let fading = false;
@@ -291,10 +353,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
     });
   }
 
-  function load(index: number, opts: { autoplay?: boolean; startAt?: number } = {}) {
+  function load(index: number, opts: { autoplay?: boolean; startAt?: number; fadeIn?: boolean } = {}) {
     const s = get();
     const track = s.queue[index];
     if (!track) return;
+    fadingIn = !!opts.fadeIn && s.crossfade > 0 && track.kind !== "video";
+    fadeGain = fadingIn ? 0 : 1;
     // Where the track being left was, before it's replaced.
     if (s.status !== "idle") saveProgress();
 
@@ -379,14 +443,14 @@ export const usePlayer = create<PlayerState>((set, get) => {
     set({ status: "loading", statusText: "fetchingRadio" });
     try {
       const known = new Set(get().queue.map((t) => t.id));
-      const more = (await api.radio(last)).filter((t) => !known.has(t.id)).slice(0, 25);
+      const more = withoutBlocked(await api.radio(last), useLibrary.getState().blocked).filter((t) => !known.has(t.id)).slice(0, 25);
       if (!more.length) throw new Error("empty");
       set((st) => ({
         queue: [...st.queue, ...more],
         original: st.original ? [...st.original, ...more] : null,
       }));
       toast(getT().player.radioContinuing(last.title));
-      load(get().index + 1);
+      load(get().index + 1, { fadeIn: true });
     } catch {
       set({ status: "paused", statusText: null, position: 0 });
     }
@@ -406,6 +470,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
   }
 
   function onEnded() {
+    // Gapless moves on a moment early; the element's own "ended" then mustn't move on again.
+    if (endedToken === token && Date.now() - endedAt < 3000) return;
+    endedToken = token;
+    endedAt = Date.now();
     saveProgress(true);
     const s = get();
     // Sleep timer set to "end of this track": stop here instead of going on.
@@ -423,8 +491,8 @@ export const usePlayer = create<PlayerState>((set, get) => {
       }
       return;
     }
-    if (s.index < s.queue.length - 1) return load(s.index + 1);
-    if (s.repeat === "all" && s.queue.length) return load(0);
+    if (s.index < s.queue.length - 1) return load(s.index + 1, { fadeIn: true });
+    if (s.repeat === "all" && s.queue.length) return load(0, { fadeIn: true });
     if (s.autoRadio) return void continueWithRadio();
     set({ status: "paused", position: 0 });
   }
@@ -503,6 +571,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       syncSystemMedia(); // throttled on the other side
       if (get().status === "playing" && Date.now() - lastProgressSave > PROGRESS_EVERY) saveProgress();
       checkSleep();
+      transitionTick(media);
     });
     media.addEventListener("progress", () => {
       if (!isActive() || !media.buffered.length) return;
@@ -552,6 +621,41 @@ export const usePlayer = create<PlayerState>((set, get) => {
     levelling: saved.levelling ?? true,
     sleep: { endsAt: null, atTrackEnd: false },
     skipSeconds: SKIPS.includes(saved.skipSeconds as number) ? (saved.skipSeconds as number) : 10,
+    crossfade: CROSSFADES.includes(saved.crossfade as number) ? (saved.crossfade as number) : 0,
+    gapless: saved.gapless ?? true,
+
+    setCrossfade: (seconds) => {
+      if (!CROSSFADES.includes(seconds)) return;
+      set({ crossfade: seconds });
+      if (!seconds) {
+        fadingIn = false;
+        fadeGain = 1;
+        applyVolume();
+      }
+    },
+
+    setGapless: (gapless) => set({ gapless }),
+
+    playAt: (track, position) => {
+      const s = get();
+      const at = s.queue.findIndex((t) => t.id === track.id);
+      if (at >= 0 && at === s.index && s.status !== "idle" && s.status !== "error") {
+        get().seek(position);
+        if (s.status === "paused") get().toggle();
+        return;
+      }
+      if (at >= 0) return load(at, { startAt: position });
+      if (!s.queue.length) {
+        set({ queue: [track], original: null });
+        return load(0, { startAt: position });
+      }
+      const insert = s.index + 1;
+      set({
+        queue: [...s.queue.slice(0, insert), track, ...s.queue.slice(insert)],
+        original: s.original ? [...s.original, track] : null,
+      });
+      load(insert, { startAt: position });
+    },
 
     setSkipSeconds: (seconds) => {
       if (SKIPS.includes(seconds)) set({ skipSeconds: seconds });
@@ -640,6 +744,14 @@ export const usePlayer = create<PlayerState>((set, get) => {
       }
     },
 
+    reorderUpcoming: (tracks) => {
+      const s = get();
+      const upcoming = s.queue.slice(s.index + 1);
+      // Only a new order of the same tracks (the queue may have changed while dragging).
+      if (tracks.length !== upcoming.length || !tracks.every((t) => upcoming.includes(t))) return;
+      set({ queue: [...s.queue.slice(0, s.index + 1), ...tracks] });
+    },
+
     jumpTo: (i) => {
       const s = get();
       if (i === s.index && s.status !== "error" && s.status !== "idle") return get().toggle();
@@ -661,7 +773,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     startRadio: async (track) => {
       toast(getT().player.startingRadio(track.title));
       try {
-        const related = (await api.radio(track)).filter((t) => t.id !== track.id);
+        const related = withoutBlocked(await api.radio(track), useLibrary.getState().blocked).filter((t) => t.id !== track.id);
         const s = get();
         const current = s.queue[s.index];
         if (current?.id === track.id) {
@@ -822,6 +934,8 @@ function persist() {
     speeds: s.speeds,
     levelling: s.levelling,
     skipSeconds: s.skipSeconds,
+    crossfade: s.crossfade,
+    gapless: s.gapless,
   };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));

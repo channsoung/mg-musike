@@ -4,20 +4,23 @@ import {
   CheckCircleIcon,
   DownloadSimpleIcon,
   MoonIcon,
+  ProhibitIcon,
   SunIcon,
   TranslateIcon,
   WarningCircleIcon,
+  WaveformIcon,
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LANGUAGES, useI18n, useT, type Lang } from "../i18n";
 import { capabilities, type Channel } from "../lib/api";
 import { cn } from "../lib/format";
-import { SKIPS, usePlayer } from "../player/player";
+import { CROSSFADES, SKIPS, usePlayer } from "../player/player";
+import { useLibrary } from "../stores/library";
 import { useSystem } from "../stores/system";
 import { useUi } from "../stores/ui";
 import { BackupSection } from "./BackupSection";
 import { SyncSection } from "./SyncSection";
-import { AccentPicker, LayoutSection } from "./CustomizeSection";
+import { AccentPicker, LayoutSection, SwitchRow } from "./CustomizeSection";
 import { Modal } from "./Modal";
 
 function Segmented<T extends string>({
@@ -69,6 +72,62 @@ function SkipSection() {
         options={SKIPS.map((s): [string, ReactNode] => [String(s), t.settings.seconds(s)])}
       />
       <p className="text-xs text-fg-3">{t.settings.skipBody}</p>
+    </section>
+  );
+}
+
+/** Crossfade and gapless: how one song turns into the next. */
+function TransitionSection() {
+  const t = useT();
+  const crossfade = usePlayer((s) => s.crossfade);
+  const setCrossfade = usePlayer((s) => s.setCrossfade);
+  const gapless = usePlayer((s) => s.gapless);
+  const setGapless = usePlayer((s) => s.setGapless);
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-center gap-1.5 text-xs font-medium text-fg-3">
+        <WaveformIcon size={14} /> {t.settings.between}
+      </h3>
+      <Segmented
+        label={t.settings.crossfade}
+        value={String(crossfade)}
+        onChange={(v) => setCrossfade(Number(v))}
+        options={CROSSFADES.map((s): [string, ReactNode] => [String(s), s ? t.settings.seconds(s) : t.settings.off])}
+      />
+      <p className="text-xs text-fg-3">{t.settings.crossfadeBody}</p>
+      <div className="rounded-[16px] bg-surface-1 ring-1 ring-line">
+        <SwitchRow label={t.settings.gapless} body={t.settings.gaplessBody} checked={gapless} onChange={setGapless} />
+      </div>
+    </section>
+  );
+}
+
+/** Artists and channels kept out of recommendations, each with a way back. */
+function BlockedSection() {
+  const t = useT();
+  const blocked = useLibrary((s) => s.blocked);
+  const unblock = useLibrary((s) => s.unblock);
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-center gap-1.5 text-xs font-medium text-fg-3">
+        <ProhibitIcon size={14} /> {t.blocked.title}
+      </h3>
+      {blocked.length ? (
+        <ul className="divide-y divide-line rounded-[16px] bg-surface-1 ring-1 ring-line">
+          {blocked.map((b) => (
+            <li key={b.key} className="flex items-center gap-3 px-4 py-2.5">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{b.name}</span>
+                <span className="block text-xs text-fg-2">{b.kind === "channel" ? t.blocked.kindChannel : t.blocked.kindArtist}</span>
+              </span>
+              <button type="button" onClick={() => unblock(b.key)} className="h-8 shrink-0 rounded-full bg-surface-3 px-3 text-xs font-medium hover:bg-surface-4">
+                {t.blocked.undo}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="text-xs text-fg-3">{blocked.length ? t.blocked.body : t.blocked.empty}</p>
     </section>
   );
 }
@@ -177,6 +236,8 @@ export function SettingsDialog() {
         </section>
 
         <SkipSection />
+        <TransitionSection />
+        <BlockedSection />
 
         <LayoutSection />
 

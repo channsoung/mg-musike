@@ -11,7 +11,7 @@ import {
   type SystemJob,
   type SystemMedia,
 } from "./apiTypes";
-import type { AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 // The HTTP backend: the Musike server (web app, desktop app). The Android build swaps this module for native/api.ts.
 export * from "./apiTypes";
@@ -89,6 +89,8 @@ export const api: MusikeApi = {
   addFavorites: (tracks: Track[]) => request<{ favorites: Track[] }>("/api/favorites", { method: "POST", json: { tracks } }),
   removeFavorite: (id: string) => request<{ favorites: Track[] }>(`/api/favorites/${id}`, { method: "DELETE" }),
   pushHistory: (t: Track) => request<{ history: Track[] }>("/api/history", { method: "POST", json: t }),
+  setBookmarks: (list: Bookmark[]) => request<{ bookmarks: Bookmark[] }>("/api/bookmarks", { method: "PUT", json: list }),
+  setBlocked: (list: Blocked[]) => request<{ blocked: Blocked[] }>("/api/blocked", { method: "PUT", json: list }),
   removeFromHistory: (id: string) => request<{ history: Track[] }>(`/api/history/${id}`, { method: "DELETE" }),
   clearHistory: () => request<{ history: Track[] }>("/api/history", { method: "DELETE" }),
   saveProgress: (t: Track, position: number, duration: number) =>

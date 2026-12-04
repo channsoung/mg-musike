@@ -14,6 +14,8 @@ export interface Track {
   albumId?: string;
   /** History entries only: when it was last played (ms since 1970). */
   playedAt?: number;
+  /** History entries only: how many times it was played. */
+  plays?: number;
 }
 
 /** A YouTube channel the listener follows: its newest videos show on Home. */
@@ -35,6 +37,26 @@ export interface Playlist {
   tracks: Track[];
 }
 
+/** A saved moment in a long track (a book, a news show), to jump back to. */
+export interface Bookmark {
+  id: string;
+  track: Track;
+  /** Seconds into the track. */
+  position: number;
+  /** Optional words of the user's own. */
+  note?: string;
+  /** When it was made (ms since 1970). */
+  at: number;
+}
+
+/** An artist or channel the user asked not to be recommended (radio, mixes, charts). */
+export interface Blocked {
+  /** Its YouTube id when known, else "name:" and its lower-case name. */
+  key: string;
+  name: string;
+  kind: "artist" | "channel";
+}
+
 export interface Library {
   favorites: Track[];
   playlists: Playlist[];
@@ -43,6 +65,8 @@ export interface Library {
   channels?: FollowedChannel[];
   /** Where each long video was left, by id, for resuming it (like YouTube's watch history). */
   progress?: Record<string, Progress>;
+  bookmarks?: Bookmark[];
+  blocked?: Blocked[];
 }
 
 import { tr, type Text } from "./i18n.js";

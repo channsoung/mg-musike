@@ -74,6 +74,8 @@ interface SyncedSettings {
   speeds: Speeds;
   levelling: boolean;
   skipSeconds: number;
+  crossfade?: number;
+  gapless?: boolean;
   picture: { show: boolean; height: PictureHeight };
 }
 
@@ -90,6 +92,8 @@ function currentSettings(): SyncedSettings {
     speeds: p.speeds,
     levelling: p.levelling,
     skipSeconds: p.skipSeconds,
+    crossfade: p.crossfade,
+    gapless: p.gapless,
     picture: { show: picture.show, height: picture.height },
   };
 }
@@ -107,6 +111,8 @@ function applySettings(s: Partial<SyncedSettings>) {
   // Also puts the new speeds on the player.
   usePlayer.getState().setLevelling(typeof s.levelling === "boolean" ? s.levelling : p.levelling);
   if (typeof s.skipSeconds === "number") usePlayer.getState().setSkipSeconds(s.skipSeconds);
+  if (typeof s.crossfade === "number") usePlayer.getState().setCrossfade(s.crossfade);
+  if (typeof s.gapless === "boolean") usePlayer.getState().setGapless(s.gapless);
   if (s.picture && typeof s.picture.show === "boolean") {
     if ([360, 480, 720].includes(s.picture.height)) usePicture.setState({ height: s.picture.height });
     usePicture.getState().setShow(s.picture.show);
@@ -209,7 +215,9 @@ export const useSync = create<SyncState>((set, get) => {
       next.playlists !== prev.playlists ||
       next.history !== prev.history ||
       next.channels !== prev.channels ||
-      next.progress !== prev.progress;
+      next.progress !== prev.progress ||
+      next.bookmarks !== prev.bookmarks ||
+      next.blocked !== prev.blocked;
     if (!changed) return;
     write(DIRTY_KEY, "1");
     if (get().email) schedulePush();
@@ -234,6 +242,8 @@ export const useSync = create<SyncState>((set, get) => {
       next.speeds !== prev.speeds ||
       next.levelling !== prev.levelling ||
       next.skipSeconds !== prev.skipSeconds ||
+      next.crossfade !== prev.crossfade ||
+      next.gapless !== prev.gapless ||
       next.preferVideo !== prev.preferVideo ||
       next.quality !== prev.quality ||
       next.autoRadio !== prev.autoRadio

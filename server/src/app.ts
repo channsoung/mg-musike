@@ -235,6 +235,8 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
   app.post("/api/history", async (req) => ({ history: await library.pushHistory(library.sanitizeTrack(req.body)) }));
   app.delete("/api/history/:id", async (req) => ({ history: await library.removeFromHistory(videoId(req.params)) }));
   app.delete("/api/history", async () => ({ history: await library.clearHistory() }));
+  app.put("/api/bookmarks", async (req) => ({ bookmarks: await library.setBookmarks(req.body) }));
+  app.put("/api/blocked", async (req) => ({ blocked: await library.setBlocked(req.body) }));
 
   app.put("/api/progress/:id", async (req) => {
     const { track, position, duration } = (req.body ?? {}) as { track?: unknown; position?: unknown; duration?: unknown };

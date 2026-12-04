@@ -3,6 +3,7 @@ import {
   BellSimpleIcon,
   ClockCounterClockwiseIcon,
   DownloadSimpleIcon,
+  ProhibitIcon,
   EyeIcon,
   EyeSlashIcon,
   HeartIcon,
@@ -35,6 +36,25 @@ import { toast, useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { ProgressRing } from "./DownloadControls";
 import { Marquee } from "./Marquee";
+
+/** "Don't recommend": the song's artist, or the video's channel, out of radio, mixes and charts. */
+function BlockItem({ track, done }: { track: Track; done: () => void }) {
+  const t = useT();
+  const block = useLibrary((s) => s.block);
+  const kind = track.kind === "video" ? "channel" : "artist";
+  if (!track.artist) return null;
+  return (
+    <Item
+      icon={<ProhibitIcon size={18} />}
+      onClick={() => {
+        block(track, kind);
+        done();
+      }}
+    >
+      {kind === "channel" ? t.blocked.channel : t.blocked.artist}
+    </Item>
+  );
+}
 
 /** Videos: mark as watched (the full red bar) or unwatched (forgets how far it got), as on YouTube. */
 function WatchedItem({ track, done }: { track: Track; done: () => void }) {
@@ -254,6 +274,7 @@ export function TrackMenu() {
         </Item>
       )}
       <WatchedItem track={menu.track} done={close} />
+      <BlockItem track={menu.track} done={close} />
       {menu.inHistory && (
         <Item icon={<ClockCounterClockwiseIcon size={18} />} onClick={run(() => useLibrary.getState().removeFromHistory(menu.track.id))}>
           {t.history.remove}

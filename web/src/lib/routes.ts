@@ -13,6 +13,9 @@ export const paths = {
   channel: (id: string) => `/channel/${id}`,
   playlist: (id: string) => `/playlist/${id}`,
   podcast: (id: string) => `/podcast/${id}`,
+  smart: (id: string) => `/smart/${id}`,
+  stats: "/stats",
+  bookmarks: "/bookmarks",
 };
 
 /** Hash that opens the full-screen Now Playing sheet on phones (so Back closes it). */
