@@ -487,7 +487,12 @@ export const en = {
 
   trackList: {
     watched: "Watched",
-    left: (seconds: number) => (seconds < 60 ? `${Math.ceil(seconds)} s left` : `${Math.round(seconds / 60)} min left`),
+    left: (seconds: number) => {
+      if (seconds < 60) return `${Math.ceil(seconds)} s left`;
+      const m = Math.round(seconds / 60);
+      if (m < 60) return `${m} min left`;
+      return m % 60 ? `${Math.floor(m / 60)} hr ${m % 60} min left` : `${m / 60} hr left`;
+    },
     moreFor: (title: string) => `More options for ${title}`,
     more: "More options",
     title: "Title",

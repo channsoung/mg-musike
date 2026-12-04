@@ -484,7 +484,12 @@ export const km: Messages = {
 
   trackList: {
     watched: "បានមើលរួច",
-    left: (seconds) => (seconds < 60 ? `នៅសល់ ${Math.ceil(seconds)} វិនាទី` : `នៅសល់ ${Math.round(seconds / 60)} នាទី`),
+    left: (seconds) => {
+      if (seconds < 60) return `នៅសល់ ${Math.ceil(seconds)} វិនាទី`;
+      const m = Math.round(seconds / 60);
+      if (m < 60) return `នៅសល់ ${m} នាទី`;
+      return m % 60 ? `នៅសល់ ${Math.floor(m / 60)} ម៉ោង ${m % 60} នាទី` : `នៅសល់ ${m / 60} ម៉ោង`;
+    },
     moreFor: (title) => `ជម្រើសផ្សេងទៀតសម្រាប់ ${title}`,
     more: "ជម្រើសផ្សេងទៀត",
     title: "ចំណងជើង",
