@@ -30,7 +30,7 @@ import { localLyrics, localSource, nativeDownloader, savedLoudness } from "./dow
 import { media } from "./media";
 import { openNativeVideo } from "./video";
 import { nativeStorage } from "./storage";
-import { forgetUrl, resolveAudio, resolveVideo, streamLoudness } from "./streams";
+import { forgetUrl, resolveAudio, resolveVideo, streamLoudness, type Picture } from "./streams";
 
 // The Android backend: the Musike server's own code (search, genres, artists, albums, library), running on the
 // phone instead of behind HTTP. The build swaps lib/api.ts for this module (see vite.config.ts).
@@ -182,7 +182,7 @@ export const capabilities = { video: false, engineSettings: false, retryOnError:
 /** "Show video": the picture-only stream, laid over the sound by components/SyncedVideo.tsx. */
 // Only Android: the iPhone's web view can't play YouTube's streams (see native/video.ts for what it does instead).
 export const pictureSource =
-  Capacitor.getPlatform() === "android" ? (id: string, height: 360 | 480 | 720): Promise<string> => resolveVideo(id, height) : null;
+  Capacitor.getPlatform() === "android" ? (id: string, quality: number): Promise<Picture> => resolveVideo(id, quality) : null;
 
 /** "Show video" on the iPhone: full screen in Apple's own player (native/video.ts). Android uses pictureSource. */
 export const nativeVideo = Capacitor.getPlatform() === "ios" ? openNativeVideo : null;

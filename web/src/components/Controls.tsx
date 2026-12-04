@@ -21,6 +21,7 @@ import { useT } from "../i18n";
 import { capabilities, nativeVideo, pictureSource } from "../lib/api";
 import { chapterAt, useChapters } from "../lib/chapters";
 import { usePicture } from "../stores/picture";
+import { VideoQualityButton } from "./VideoQuality";
 import { cn, formatTime } from "../lib/format";
 import type { Track } from "../lib/types";
 import { selectCurrent, usePlayer } from "../player/player";
@@ -241,17 +242,7 @@ export function ModeSwitch({ className }: { className?: string }) {
             <VideoCameraIcon size={15} /> {t.player.video}
           </button>
         </div>
-        {picture.show && pictureSource && (
-          <button
-            type="button"
-            onClick={picture.cycleHeight}
-            title={t.player.pictureQuality(picture.height)}
-            aria-label={t.player.pictureQuality(picture.height)}
-            className="h-9 rounded-full px-3 font-mono text-[12px] font-semibold text-fg-2 ring-1 ring-line transition-colors hover:text-fg"
-          >
-            {picture.height}p
-          </button>
-        )}
+        {picture.show && pictureSource && <VideoQualityButton />}
       </div>
     );
   }

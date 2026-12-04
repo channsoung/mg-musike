@@ -6,6 +6,7 @@ import {
   fetchRemoteClients,
   validClients,
   type DirectAudio,
+  type DirectVideo,
   type VideoHeight,
 } from "../../../server/src/directAudio";
 import { msg, tr } from "../../../server/src/i18n";
@@ -108,16 +109,28 @@ export function forgetUrl(url: string) {
   for (const [id, r] of cache) if (r.url === url || r.play === url) cache.delete(id);
 }
 
-const videoCache = new Map<string, DirectAudio>();
+const videoCache = new Map<string, DirectVideo>();
 
-/** A video's picture-only stream (no sound) at up to `height`, for "Show video"; cached while its URL is good. */
-export async function resolveVideo(id: string, height: VideoHeight): Promise<string> {
-  const key = `${id}@${height}`;
-  const hit = videoCache.get(key);
-  if (hit && hit.expiresAt - Date.now() > 60_000) return hit.url;
-  const found = await directVideo(id, clients, height, getLang());
-  videoCache.set(key, found);
-  return found.url;
+/** Whether this phone's web view can decode a stream ("video/webm; codecs=\"vp9\"" and the like). */
+const probe = typeof document !== "undefined" ? document.createElement("video") : null;
+const canPlay = (mime: string) => !probe || !mime || probe.canPlayType(mime) !== "";
+
+/** What "Show video" plays: the picture's URL, its quality, and every quality the video has. */
+export interface Picture {
+  url: string;
+  quality: number;
+  qualities: number[];
+}
+
+/** A video's picture-only stream (no sound) at up to `quality`, for "Show video"; cached while its URL is good. */
+export async function resolveVideo(id: string, quality: VideoHeight): Promise<Picture> {
+  const key = `${id}@${quality}`;
+  let found = videoCache.get(key);
+  if (!found || found.expiresAt - Date.now() <= 60_000) {
+    found = await directVideo(id, clients, quality, getLang(), canPlay);
+    videoCache.set(key, found);
+  }
+  return { url: found.url, quality: found.quality, qualities: found.qualities };
 }
 
 /** A resolved track's loudness relative to YouTube's reference (dB), or null when unknown. */

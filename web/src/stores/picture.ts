@@ -1,29 +1,46 @@
 import { create } from "zustand";
 
-/** 360p, 480p or 720p: more lines, more data (720p is roughly ten times what the sound alone uses). */
-export type PictureHeight = 360 | 480 | 720;
+/** "auto", or a quality as YouTube names it (144 … 1080, 1440, 2160): more lines, more data. */
+export type PictureQuality = "auto" | number;
+
+/** The qualities offered before a video says which it has. */
+export const COMMON_QUALITIES = [1080, 720, 480, 360, 240, 144];
+
+/** Auto: 1080p (Full HD) on Wi-Fi, 480p on mobile data or with Data Saver on. */
+export function autoQuality(): number {
+  const c = (navigator as Navigator & { connection?: { type?: string; saveData?: boolean; effectiveType?: string } }).connection;
+  if (c?.saveData || c?.type === "cellular" || c?.effectiveType === "2g" || c?.effectiveType === "3g") return 480;
+  return 1080;
+}
 
 const KEY = "musike:picture";
 
 interface PictureState {
   /** "Show video" in the Android app: the picture over the sound that's playing. Off by default (data, battery). */
   show: boolean;
-  height: PictureHeight;
+  /** What you chose. */
+  quality: PictureQuality;
+  /** What the current video is playing at, and the qualities it has (once its picture is resolved). */
+  playing: number | null;
+  available: number[];
   setShow: (on: boolean) => void;
-  cycleHeight: () => void;
+  setQuality: (q: PictureQuality) => void;
+  setPlaying: (playing: number | null, available: number[]) => void;
 }
 
-function read(): { show: boolean; height: PictureHeight } {
+function read(): { show: boolean; quality: PictureQuality } {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as { show?: unknown; height?: unknown };
-    const height = saved.height === 480 || saved.height === 720 ? saved.height : 360;
-    return { show: saved.show === true, height };
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as { show?: unknown; quality?: unknown };
+    // The old 360/480/720 setting (`height`) gives way to Auto, which picks Full HD on Wi-Fi.
+    const q = saved.quality;
+    const quality = typeof q === "number" && q >= 144 && q <= 4320 ? q : "auto";
+    return { show: saved.show === true, quality };
   } catch {
-    return { show: false, height: 360 };
+    return { show: false, quality: "auto" };
   }
 }
 
-function save(state: { show: boolean; height: PictureHeight }) {
+function save(state: { show: boolean; quality: PictureQuality }) {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
@@ -33,13 +50,15 @@ function save(state: { show: boolean; height: PictureHeight }) {
 
 export const usePicture = create<PictureState>((set, get) => ({
   ...read(),
+  playing: null,
+  available: [],
   setShow: (show) => {
     set({ show });
-    save({ show, height: get().height });
+    save({ show, quality: get().quality });
   },
-  cycleHeight: () => {
-    const height: PictureHeight = get().height === 360 ? 480 : get().height === 480 ? 720 : 360;
-    set({ height });
-    save({ show: get().show, height });
+  setQuality: (quality) => {
+    set({ quality });
+    save({ show: get().show, quality });
   },
+  setPlaying: (playing, available) => set({ playing, available }),
 }));

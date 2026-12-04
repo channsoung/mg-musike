@@ -102,15 +102,33 @@ export async function directAudio(id: string, clients: string[], lang?: Lang, re
   throw new Error(reason);
 }
 
-/** The picture-only streams the Android app can show over the sound it already plays: 360p, 480p or 720p. */
-export type VideoHeight = 360 | 480 | 720;
+/** A video quality as YouTube names it: 144, 240, 360, 480, 720, 1080, 1440, 2160 (4K)… */
+export type VideoHeight = number;
+
+/** A picture stream, with the quality it is and every quality the video has. */
+export interface DirectVideo extends DirectAudio {
+  quality: number;
+  qualities: number[];
+}
+
+/** "1080p60" → 1080. Without a label, the shorter side (a vertical 1080×1920 video is 1080p). */
+const qualityOf = (f: any): number => parseInt(String(f.quality_label ?? ""), 10) || Math.min(f.height ?? 0, f.width ?? f.height ?? 0);
+/** At the same quality: H.264 (decoded in hardware by every phone), then VP9, then AV1 (often decoded in software). */
+const codecRank = (f: any) => (/avc1/.test(f.mime_type ?? "") ? 3 : /vp0?9/.test(f.mime_type ?? "") ? 2 : 1);
 
 /**
  * A video's picture, without its sound, for the Android app's "Show video": YouTube only offers this app picture and
  * sound as separate streams, so the sound keeps playing as it does and a muted picture is laid over it, kept in time.
- * H.264 (MP4) first, which every phone decodes in hardware; the tallest stream no taller than `maxHeight`.
+ * The best quality no higher than `maxQuality` (H.264 first at the same quality, which every phone decodes in hardware;
+ * above 1080p YouTube only has VP9 and AV1). `canPlay` leaves out streams this device can't decode.
  */
-export async function directVideo(id: string, clients: string[], maxHeight: VideoHeight = 480, lang?: Lang): Promise<DirectAudio> {
+export async function directVideo(
+  id: string,
+  clients: string[],
+  maxQuality: VideoHeight = 480,
+  lang?: Lang,
+  canPlay: (mime: string) => boolean = () => true,
+): Promise<DirectVideo> {
   let reason = "";
   for (const client of clients) {
     try {
@@ -121,19 +139,23 @@ export async function directVideo(id: string, clients: string[], maxHeight: Vide
         continue;
       }
       const streams: any[] = (info.streaming_data?.adaptive_formats ?? []).filter(
-        (f: any) => f.has_video && !f.has_audio && typeof f.url === "string" && typeof f.height === "number",
+        (f: any) =>
+          f.has_video && !f.has_audio && typeof f.url === "string" && typeof f.height === "number" && canPlay(String(f.mime_type ?? "")),
       );
-      const avc = (f: any) => Number(/avc1/.test(f.mime_type ?? ""));
-      const fits = streams.filter((f) => f.height <= maxHeight);
+      const fits = streams.filter((f) => qualityOf(f) <= maxQuality);
       const best = (fits.length ? fits : streams).sort(
         (a, b) =>
-          // Tallest that fits (or, when none fits, the smallest there is), H.264 over VP9/AV1 at the same height.
-          (fits.length ? b.height - a.height : a.height - b.height) || avc(b) - avc(a) || (b.bitrate ?? 0) - (a.bitrate ?? 0),
+          // Highest that fits (or, when none fits, the lowest there is), the friendliest codec at the same quality.
+          (fits.length ? qualityOf(b) - qualityOf(a) : qualityOf(a) - qualityOf(b)) ||
+          codecRank(b) - codecRank(a) ||
+          (b.bitrate ?? 0) - (a.bitrate ?? 0),
       )[0];
       if (!best) continue;
       const expire = Number(new URL(best.url).searchParams.get("expire")) * 1000;
       return {
         url: best.url,
+        quality: qualityOf(best),
+        qualities: [...new Set(streams.map(qualityOf))].filter((q) => q > 0).sort((a, b) => b - a),
         mime: String(best.mime_type ?? "video/mp4").split(";")[0],
         title: info.basic_info?.title ?? "",
         duration: info.basic_info?.duration ?? 0,

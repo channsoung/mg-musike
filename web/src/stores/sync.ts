@@ -6,7 +6,7 @@ import { isLang, useI18n } from "../i18n";
 import { usePlayer, type Speeds } from "../player/player";
 import { cleanAppearance, currentAppearance, useAppearance, type Appearance } from "./appearance";
 import { useLibrary } from "./library";
-import { usePicture, type PictureHeight } from "./picture";
+import { usePicture, type PictureQuality } from "./picture";
 import { useUi } from "./ui";
 
 /**
@@ -76,7 +76,8 @@ interface SyncedSettings {
   skipSeconds: number;
   crossfade?: number;
   gapless?: boolean;
-  picture: { show: boolean; height: PictureHeight };
+  /** `height`: what versions before 1.5.20 read (360, 480 or 720). */
+  picture: { show: boolean; quality?: PictureQuality; height?: number };
 }
 
 function currentSettings(): SyncedSettings {
@@ -94,7 +95,11 @@ function currentSettings(): SyncedSettings {
     skipSeconds: p.skipSeconds,
     crossfade: p.crossfade,
     gapless: p.gapless,
-    picture: { show: picture.show, height: picture.height },
+    picture: {
+      show: picture.show,
+      quality: picture.quality,
+      height: typeof picture.quality === "number" && [360, 480, 720].includes(picture.quality) ? picture.quality : 720,
+    },
   };
 }
 
@@ -114,7 +119,11 @@ function applySettings(s: Partial<SyncedSettings>) {
   if (typeof s.crossfade === "number") usePlayer.getState().setCrossfade(s.crossfade);
   if (typeof s.gapless === "boolean") usePlayer.getState().setGapless(s.gapless);
   if (s.picture && typeof s.picture.show === "boolean") {
-    if ([360, 480, 720].includes(s.picture.height)) usePicture.setState({ height: s.picture.height });
+    // Only a choice saved by this version: older ones always sent a height (360 by default), which would undo Auto.
+    const q = s.picture.quality;
+    if (q === "auto" || (typeof q === "number" && q >= 144 && q <= 4320)) {
+      if (q !== usePicture.getState().quality) usePicture.getState().setQuality(q);
+    }
     usePicture.getState().setShow(s.picture.show);
   }
 }
@@ -236,7 +245,7 @@ export const useSync = create<SyncState>((set, get) => {
   // then would make this device's settings beat newer ones from another.
   const values = (state: object) => JSON.stringify(Object.entries(state).filter(([, v]) => typeof v !== "function"));
   useAppearance.subscribe((next, prev) => values(next) !== values(prev) && settingsChanged());
-  usePicture.subscribe((next, prev) => (next.show !== prev.show || next.height !== prev.height) && settingsChanged());
+  usePicture.subscribe((next, prev) => (next.show !== prev.show || next.quality !== prev.quality) && settingsChanged());
   usePlayer.subscribe((next, prev) => {
     if (
       next.speeds !== prev.speeds ||

@@ -5,7 +5,7 @@ import { pictureSource } from "../lib/api";
 import { cn } from "../lib/format";
 import type { Track } from "../lib/types";
 import { audioClock } from "../player/player";
-import { usePicture } from "../stores/picture";
+import { autoQuality, usePicture } from "../stores/picture";
 import { Artwork } from "./Artwork";
 
 /** Further apart than this, the picture jumps to where the sound is. */
@@ -21,7 +21,9 @@ const NUDGE = 0.12;
  */
 export function SyncedVideo({ track, className }: { track: Track; className?: string }) {
   const t = useT();
-  const height = usePicture((s) => s.height);
+  const chosen = usePicture((s) => s.quality);
+  const setPlaying = usePicture((s) => s.setPlaying);
+  const height = chosen === "auto" ? autoQuality() : chosen;
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   const [full, setFull] = useState(false);
@@ -32,6 +34,7 @@ export function SyncedVideo({ track, className }: { track: Track; className?: st
     let alive = true;
     v.muted = true;
     setState("loading");
+    setPlaying(null, []);
 
     const sync = () => {
       if (!alive || !v.currentSrc || v.readyState < 1) return;
@@ -52,9 +55,11 @@ export function SyncedVideo({ track, className }: { track: Track; className?: st
     };
 
     pictureSource(track.id, height).then(
-      (src) => {
+      (picture) => {
         if (!alive) return;
-        v.src = src;
+        setPlaying(picture.quality, picture.qualities);
+        // Changing quality mid-video carries on from the same moment.
+        v.src = picture.url;
         v.currentTime = audioClock.currentTime;
       },
       () => alive && setState("error"),
@@ -82,7 +87,7 @@ export function SyncedVideo({ track, className }: { track: Track; className?: st
       v.removeAttribute("src");
       v.load();
     };
-  }, [track.id, height]);
+  }, [track.id, height, setPlaying]);
 
   // Back (or Escape) leaves full screen first.
   useEffect(() => {
