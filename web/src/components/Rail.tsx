@@ -1,5 +1,6 @@
 import {
   BooksIcon,
+  CompassIcon,
   ClockCounterClockwiseIcon,
   GearSixIcon,
   HeartIcon,
@@ -22,6 +23,7 @@ import { NamePlaylistDialog } from "./Dialogs";
 
 const nav = [
   { to: paths.home, key: "home", Icon: HouseIcon, end: true },
+  { to: paths.explore, key: "explore", Icon: CompassIcon, end: false },
   { to: paths.search, key: "search", Icon: MagnifyingGlassIcon, end: false },
   { to: paths.library, key: "library", Icon: BooksIcon, end: false },
 ] as const;

@@ -13,7 +13,7 @@ import {
   type SystemJob,
   type SystemMedia,
 } from "./apiTypes";
-import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Explore, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 // The HTTP backend: the Musike server (web app, desktop app). The Android build swaps this module for native/api.ts.
 export * from "./apiTypes";
@@ -50,6 +50,9 @@ export const api: MusikeApi = {
       `/api/radio/${track.id}${track.kind === "video" ? `?video=1${track.channelId ? `&channel=${track.channelId}` : ""}` : ""}`,
     ).then((r) => r.tracks),
   genres: () => request<{ genres: Genre[] }>("/api/genres").then((r) => r.genres),
+  chorus: (id: string) => request<{ start: number | null }>(`/api/chorus/${encodeURIComponent(id)}`).then((r) => r.start),
+  explore: (country: string) => request<Explore>(`/api/explore?gl=${encodeURIComponent(country)}`),
+  genreCover: (id: string) => request<{ cover: string }>(`/api/genres/${encodeURIComponent(id)}/cover`).then((r) => r.cover),
   genre: (id: string, signal?: AbortSignal) => request<GenrePage>(`/api/genres/${encodeURIComponent(id)}`, { signal }),
   genreArtists: (id: string, offset: number) =>
     request<{ artists: GenreArtist[]; hasMore: boolean }>(`/api/genres/${encodeURIComponent(id)}/artists?offset=${offset}`),
@@ -157,6 +160,7 @@ export async function saveFile(name: string, text: string) {
 
 /** The browser and desktop app shape the sound with Web Audio (stores/equalizer.ts): no native equalizer. */
 export const nativeEqualizer: import("./apiTypes").NativeEqualizer | null = null;
+export const deviceExtras: import("./apiTypes").DeviceExtras | null = null;
 
 /** Only the Android app needs its own bridge to the system's media controls. */
 export const systemMedia: SystemMedia | null = null;

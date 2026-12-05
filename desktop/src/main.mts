@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { app, BrowserWindow, ipcMain, Menu, screen, shell } from "electron";
+import { closeDiscord, DISCORD_CLIENT_ID, setActivity, type NowPlaying } from "./discord.js";
 import type { RunningServer } from "../../server/src/app.js";
 import { backupLibraryOnUpdate } from "./backup.js";
 
@@ -200,6 +201,14 @@ ipcMain.on("musike:lang", (_event, next: unknown) => {
   }
 });
 
+ipcMain.on("musike:discord-available", (event) => {
+  event.returnValue = Boolean(DISCORD_CLIENT_ID);
+});
+
+ipcMain.on("musike:discord", (_event, now: NowPlaying | null) => {
+  void setActivity(now && typeof now.title === "string" ? now : null).catch(() => {});
+});
+
 ipcMain.on("musike:retry", (event) => {
   const failed = BrowserWindow.fromWebContents(event.sender);
   // Open the new splash before closing the old one, or "window-all-closed" would quit the app.
@@ -214,7 +223,10 @@ app.on("second-instance", () => {
 });
 
 app.on("window-all-closed", () => app.quit());
-app.on("before-quit", () => void server?.close());
+app.on("before-quit", () => {
+  closeDiscord();
+  void server?.close();
+});
 
 void app.whenReady().then(() => {
   // macOS needs an app menu: without the Edit menu, Cmd+C/V/A don't reach text fields, and Cmd+Q has no home.

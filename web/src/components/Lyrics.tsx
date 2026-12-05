@@ -5,7 +5,11 @@ import { api } from "../lib/api";
 import { cn } from "../lib/format";
 import type { Lyrics, Track } from "../lib/types";
 import { usePlayer } from "../player/player";
+import { useLook } from "../stores/look";
 import { LyricCardDialog } from "./LyricCard";
+
+/** Line sizes for Settings → Lyrics text size: [panel, full screen]. */
+const SIZES = { s: ["text-[15px]", "text-[20px]"], m: ["text-[18px]", "text-[24px]"], l: ["text-[22px]", "text-[30px]"] } as const;
 
 /** A line is shown as current this long before its time: the eye needs a moment to get there. */
 const LEAD = 0.25;
@@ -66,6 +70,11 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
   const list = useRef<HTMLOListElement>(null);
   const handsOffUntil = useRef(0);
   const [carding, setCarding] = useState(false);
+  const size = useLook((s) => s.lyricSize);
+  const center = useLook((s) => s.lyricAlign === "center");
+  const glow = useLook((s) => s.lyricGlow);
+  const blur = useLook((s) => s.lyricBlur);
+  const sizeClass = SIZES[size][large ? 1 : 0];
 
   const lyrics = state.status === "ok" ? state.lyrics : null;
   const lines = lyrics?.synced ?? null;
@@ -149,7 +158,7 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
     return (
       <div className="px-2 py-4">
         <p className="pb-4 text-xs text-fg-3">{t.nowPlaying.notSynced}</p>
-        <p className={cn("leading-relaxed whitespace-pre-line text-fg", large ? "text-xl font-semibold" : "text-[15px]")}>
+        <p className={cn("leading-relaxed whitespace-pre-line text-fg", sizeClass, large && "font-semibold", center && "text-center")}>
           {lyrics.plain}
         </p>
         {credit}
@@ -171,10 +180,15 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
               aria-label={t.nowPlaying.seekToLine(line.text || "♪")}
               aria-current={i === active ? "true" : undefined}
               className={cn(
-                "w-full origin-left rounded-[12px] px-2 py-1.5 text-left font-semibold tracking-tight transition-[color,opacity,transform] duration-300 hover:bg-surface-3/60",
-                large ? "text-[24px] leading-snug" : "text-[18px] leading-snug",
+                "w-full rounded-[12px] px-2 py-1.5 font-semibold leading-snug tracking-tight transition-[color,opacity,transform,filter] duration-300 hover:bg-surface-3/60",
+                center ? "origin-center text-center" : "origin-left text-left",
+                sizeClass,
                 i === active ? "scale-[1.02] text-fg" : i < active ? "text-fg-3" : "text-fg-2 opacity-80",
               )}
+              style={{
+                textShadow: glow && i === active ? "0 0 18px color-mix(in srgb, var(--accent) 70%, transparent)" : undefined,
+                filter: blur && active >= 0 && i !== active ? `blur(${Math.min(3, Math.abs(i - active)) * 0.7}px)` : undefined,
+              }}
             >
               {line.text || "♪"}
             </button>

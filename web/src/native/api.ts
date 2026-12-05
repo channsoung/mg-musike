@@ -18,6 +18,8 @@ import { msg, tr, type MsgKey } from "../../../server/src/i18n";
 import { channelFeed, videoRadio } from "../../../server/src/channels";
 import { readPlaylist } from "../../../server/src/playlists";
 import { audiobooks, popular, topPodcasts } from "../../../server/src/charts";
+import { chorusStart } from "../../../server/src/chorus";
+import { explore, genreCover } from "../../../server/src/explore";
 import * as library from "../../../server/src/library";
 import { lyricsFor } from "../../../server/src/lyrics";
 import { identify } from "../../../server/src/identify";
@@ -27,9 +29,9 @@ import { countClick, searchStations, topStations } from "../../../server/src/sta
 import { details, findVideoFor, radio, search, suggestions } from "../../../server/src/search";
 import { HttpError, VIDEO_ID } from "../../../server/src/types";
 import { getLang, getT } from "../i18n";
-import { ApiError, type MusikeApi, type NativeEqualizer, type SystemInfo } from "../lib/apiTypes";
+import { ApiError, type MusikeApi, type DeviceExtras, type NativeEqualizer, type SystemInfo } from "../lib/apiTypes";
 import type { Station } from "../lib/types";
-import "./android";
+import { Device } from "./android";
 import { localLyrics, localSource, nativeDownloader, savedLoudness } from "./downloads";
 import { media } from "./media";
 import { openNativeVideo } from "./video";
@@ -79,6 +81,9 @@ export const api: MusikeApi = {
   identify: (uri, sampleMs) => call(() => identify(uri, sampleMs)),
   radio: (track) => call(() => (track.kind === "video" ? videoRadio(track.id, track.channelId, getLang()) : radio(track.id))),
   genres: () => call(() => genres(getLang())),
+  chorus: (id) => call(() => chorusStart(id)),
+  explore: (country) => call(() => explore(country, getLang())),
+  genreCover: (id) => call(() => genreCover(id, getLang())),
   genre: (id, signal) =>
     call(async () => {
       if (!GENRE_ID.test(id)) throw fail(400, "invalidGenre");
@@ -212,6 +217,16 @@ export const systemMedia = media;
 /** Android: the system equalizer (MusikeEqualizerPlugin.java). The iPhone's native player has none the app can reach. */
 const AndroidEqualizer = registerPlugin<NativeEqualizer>("MusikeEqualizer");
 export const nativeEqualizer: NativeEqualizer | null = Capacitor.getPlatform() === "android" ? AndroidEqualizer : null;
+
+export const deviceExtras: DeviceExtras | null =
+  Capacitor.getPlatform() === "android"
+    ? {
+        cacheSize: () => Device.cacheSize().then((r) => r.bytes),
+        clearCache: () => Device.clearCache().then((r) => r.freed),
+        onHeadphones: (handler) => void Device.addListener("headphones", () => handler()).catch(() => {}),
+        onVolume: (handler) => void Device.addListener("volume", (d) => handler(d.level, d.max)).catch(() => {}),
+      }
+    : null;
 
 export const capabilities = { video: false, engineSettings: false, retryOnError: true };
 

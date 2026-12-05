@@ -78,7 +78,7 @@ const MAX_GENRE_TRACKS = 150;
 const MAX_HITS = 50;
 
 /** Time-boxed memo: these pages change slowly, and going back and forth between them should be instant. */
-function cached<T>(ttl: number, load: (key: string) => Promise<T>): (key: string) => Promise<T> {
+export function cached<T>(ttl: number, load: (key: string) => Promise<T>): (key: string) => Promise<T> {
   const memo = new Map<string, { at: number; value: Promise<T> }>();
   return (key) => {
     const hit = memo.get(key);
@@ -93,17 +93,17 @@ function cached<T>(ttl: number, load: (key: string) => Promise<T>): (key: string
 }
 
 // youtubei.js has no typed helper for the genre pages, so these responses are read defensively.
-const browse = (yt: Innertube, payload: Record<string, unknown>): Promise<any> =>
+export const browse = (yt: Innertube, payload: Record<string, unknown>): Promise<any> =>
   yt.actions.execute("/browse", { ...payload, client: "YTMUSIC", parse: true });
 
-function shelvesOf(page: any): any[] {
+export function shelvesOf(page: any): any[] {
   const root = typeof page?.contents?.item === "function" ? page.contents.item() : page?.contents;
   return root?.tabs?.[0]?.content?.contents ?? [];
 }
 
-const itemsOf = (shelf: any): any[] => shelf?.contents ?? shelf?.items ?? [];
+export const itemsOf = (shelf: any): any[] => shelf?.contents ?? shelf?.items ?? [];
 
-function imagesOf(item: any): { thumb: string; art: string } {
+export function imagesOf(item: any): { thumb: string; art: string } {
   const thumbs = item?.thumbnail?.contents ?? item?.thumbnail ?? item?.thumbnails ?? [];
   const url: string | undefined = Array.isArray(thumbs) ? thumbs[0]?.url : undefined;
   return { thumb: sized(url, 240), art: sized(url, 544) };
@@ -133,26 +133,31 @@ function roundRobin<T>(lists: T[][]): T[] {
 const bareTitle = (title: string) => title.replace(/\s*[([].*?[)\]]/g, "").trim() || title;
 
 // Pages are cached per language: YouTube Music words genre names and bios in the session's language.
-const keyOf = (lang: Lang, id = "") => `${lang}|${id}`;
-function parseKey(key: string): { lang: Lang; id: string } {
+export const keyOf = (lang: Lang, id = "") => `${lang}|${id}`;
+export function parseKey(key: string): { lang: Lang; id: string } {
   const [lang = "", ...rest] = key.split("|");
   return { lang: isLang(lang) ? lang : "en", id: rest.join("|") };
 }
 
-const genreList = cached(6 * 60 * MINUTE, async (key): Promise<Genre[]> => {
+/** YouTube Music's "Moods & moments" and "Genres" grids: each button opens a page of playlists. */
+const catalog = cached(6 * 60 * MINUTE, async (key): Promise<{ moods: Genre[]; genres: Genre[] }> => {
   const { lang } = parseKey(key);
   const page = await withClient((yt) => browse(yt, { browseId: "FEmusic_moods_and_genres" }), lang).catch(() => {
     throw new HttpError(502, msg("genresUnavailable"));
   });
   const grids = shelvesOf(page);
+  const buttons = (grid: any): Genre[] =>
+    itemsOf(grid)
+      .map((b) => ({ id: String(b.endpoint?.payload?.params ?? ""), name: text(b.button_text ?? b.title) }))
+      .filter((g) => GENRE_ID.test(g.id) && g.name);
   // The page has "moods" then "genres"; match the title in any language, falling back to the last grid.
-  const grid = grids.find((g) => /g[eéê]ne?r/i.test(text(g.header?.title ?? g.title))) ?? grids.at(-1);
-  return itemsOf(grid)
-    .map((b) => ({ id: String(b.endpoint?.payload?.params ?? ""), name: text(b.button_text ?? b.title) }))
-    .filter((g) => GENRE_ID.test(g.id) && g.name);
+  const genreGrid = grids.find((g) => /g[eéê]ne?r/i.test(text(g.header?.title ?? g.title))) ?? grids.at(-1);
+  const moodGrid = grids.find((g) => g !== genreGrid);
+  return { moods: moodGrid ? buttons(moodGrid) : [], genres: buttons(genreGrid) };
 });
 
-export const genres = (lang: Lang) => genreList(keyOf(lang));
+export const genres = async (lang: Lang) => (await catalog(keyOf(lang))).genres;
+export const moodsAndGenres = (lang: Lang) => catalog(keyOf(lang));
 
 async function playlistItems(id: string, limit: number, lang: Lang): Promise<any[]> {
   try {
@@ -210,7 +215,7 @@ interface GenreState {
 const genreState = cached(30 * MINUTE, async (key): Promise<GenreState> => {
   const { lang, id } = parseKey(key);
   const [all, page] = await Promise.all([
-    genres(lang).catch(() => [] as Genre[]),
+    moodsAndGenres(lang).then((c) => [...c.genres, ...c.moods]).catch(() => [] as Genre[]),
     withClient((yt) => browse(yt, { browseId: "FEmusic_moods_and_genres_category", params: id }), lang).catch(() => {
       throw new HttpError(502, msg("genreUnavailable"));
     }),
@@ -290,7 +295,7 @@ export async function genreArtists(id: string, offset: number, lang: Lang): Prom
 }
 
 /** An artist's most played songs (the "Top songs" shelf, expanded to its full list). */
-function albumCard(item: any): AlbumCard | null {
+export function albumCard(item: any): AlbumCard | null {
   const id = typeof item?.id === "string" ? item.id : "";
   if (!ALBUM_ID.test(id)) return null;
   const subtitle = text(item.subtitle);

@@ -1,4 +1,4 @@
-import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Explore, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 /**
  * What the app needs from a backend. The web app and the desktop app talk to the Musike server over HTTP
@@ -88,6 +88,14 @@ export interface ListenbrainzCall {
 }
 
 /** The phone's own equalizer (the Android app); the page's Web Audio filters are used elsewhere. */
+/** Android's extras (null elsewhere): the app's cache, and headphones and volume as they change. */
+export interface DeviceExtras {
+  cacheSize(): Promise<number>;
+  clearCache(): Promise<number>;
+  onHeadphones(handler: () => void): void;
+  onVolume(handler: (level: number, max: number) => void): void;
+}
+
 export interface NativeEqualizer {
   /** `gains`: dB for each of `bands` (Hz); the phone maps them onto its own bands. */
   apply(settings: { enabled: boolean; bands: number[]; gains: number[] }): Promise<void>;
@@ -101,6 +109,11 @@ export interface MusikeApi {
   /** Tracks to play after this one: YouTube Music radio for songs; for videos, the channel's newest and related videos. */
   radio(track: Track): Promise<Track[]>;
   genres(): Promise<Genre[]>;
+  explore(country: string): Promise<Explore>;
+  /** Seconds into a song where its chorus starts, or null. */
+  chorus(id: string): Promise<number | null>;
+  /** A mood's or genre's picture ("" when it has none). */
+  genreCover(id: string): Promise<string>;
   genre(id: string, signal?: AbortSignal): Promise<GenrePage>;
   genreArtists(id: string, offset: number): Promise<{ artists: GenreArtist[]; hasMore: boolean }>;
   artist(id: string, signal?: AbortSignal): Promise<ArtistPage>;

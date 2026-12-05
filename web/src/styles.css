@@ -33,6 +33,25 @@
   --danger: #ff7a6b;
 }
 
+/* Pure black (Settings → Look): the dark theme on OLED, with neutral grey cards. */
+html[data-black="on"]:not([data-theme="light"]) {
+  --bg: #000000;
+  --surface-1: #000000;
+  --surface-2: #101012;
+  --surface-3: #1a1a1d;
+  --surface-4: #242428;
+}
+
+/* Calm motion (Settings → Look): animations and transitions all but off. */
+html[data-motion="calm"] *,
+html[data-motion="calm"] *::before,
+html[data-motion="calm"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
 [data-theme="light"] {
   color-scheme: light;
   --bg: #e9ebef;

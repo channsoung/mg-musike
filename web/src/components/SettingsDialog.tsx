@@ -1,4 +1,8 @@
 import {
+  DiscordLogoIcon,
+  HardDrivesIcon,
+  MicrophoneStageIcon,
+  ShuffleIcon,
   ArrowClockwiseIcon,
   ArrowsClockwiseIcon,
   CheckCircleIcon,
@@ -13,12 +17,15 @@ import {
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LANGUAGES, useI18n, useT, type Lang } from "../i18n";
-import { capabilities, type Channel } from "../lib/api";
+import { capabilities, deviceExtras, type Channel } from "../lib/api";
+import { formatBytes } from "../stores/downloads";
+import { discordAvailable, useDiscord } from "../stores/discord";
 import { cn } from "../lib/format";
 import { CROSSFADES, SKIPS, usePlayer } from "../player/player";
 import { useLibrary } from "../stores/library";
 import { useExplicit } from "../stores/explicit";
-import { COVER_STYLES, useLook, type CoverStyle } from "../stores/look";
+import { usePlayback } from "../stores/playback";
+import { COVER_STYLES, LYRIC_ALIGNS, LYRIC_SIZES, useLook, type CoverStyle, type LyricAlign, type LyricSize } from "../stores/look";
 import { useSystem } from "../stores/system";
 import { useUi } from "../stores/ui";
 import { BackupSection } from "./BackupSection";
@@ -65,6 +72,10 @@ function PlayerLookSection() {
   const t = useT();
   const cover = useLook((s) => s.cover);
   const wavy = useLook((s) => s.wavy);
+  const tint = useLook((s) => s.tint);
+  const black = useLook((s) => s.black);
+  const calm = useLook((s) => s.calm);
+  const haptics = useLook((s) => s.haptics);
   const setLook = useLook((s) => s.set);
   const hideExplicit = useExplicit((s) => s.hide);
   const setHideExplicit = useExplicit((s) => s.setHide);
@@ -81,7 +92,47 @@ function PlayerLookSection() {
       />
       <div className="flex flex-col divide-y divide-line rounded-[16px] bg-surface-1 ring-1 ring-line">
         <SwitchRow label={t.look.wavy} body={t.look.wavyBody} checked={wavy} onChange={(v) => setLook({ wavy: v })} />
+        <SwitchRow label={t.look.tint} body={t.look.tintBody} checked={tint} onChange={(v) => setLook({ tint: v })} />
+        <SwitchRow label={t.look.black} body={t.look.blackBody} checked={black} onChange={(v) => setLook({ black: v })} />
+        <SwitchRow label={t.look.calm} body={t.look.calmBody} checked={calm} onChange={(v) => setLook({ calm: v })} />
+        {CAN_BUZZ && <SwitchRow label={t.look.haptics} body={t.look.hapticsBody} checked={haptics} onChange={(v) => setLook({ haptics: v })} />}
         <SwitchRow label={t.explicit.hide} body={t.explicit.hideBody} checked={hideExplicit} onChange={setHideExplicit} />
+      </div>
+    </section>
+  );
+}
+
+/** Phones that can buzz (a touch screen with the Vibration API). */
+const CAN_BUZZ = typeof navigator.vibrate === "function" && matchMedia("(pointer: coarse)").matches;
+
+/** How lyrics read: text size, alignment, a glow on the sung line, the others blurred. */
+function LyricsLookSection() {
+  const t = useT();
+  const size = useLook((s) => s.lyricSize);
+  const align = useLook((s) => s.lyricAlign);
+  const glow = useLook((s) => s.lyricGlow);
+  const blur = useLook((s) => s.lyricBlur);
+  const setLook = useLook((s) => s.set);
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-center gap-1.5 text-xs font-medium text-fg-3">
+        <MicrophoneStageIcon size={14} /> {t.look.lyrics}
+      </h3>
+      <Segmented
+        label={t.look.lyricSize}
+        value={size}
+        onChange={(v) => setLook({ lyricSize: v })}
+        options={LYRIC_SIZES.map((c): [LyricSize, ReactNode] => [c, t.look.sizes[c]])}
+      />
+      <Segmented
+        label={t.look.lyricAlign}
+        value={align}
+        onChange={(v) => setLook({ lyricAlign: v })}
+        options={LYRIC_ALIGNS.map((c): [LyricAlign, ReactNode] => [c, t.look.aligns[c]])}
+      />
+      <div className="flex flex-col divide-y divide-line rounded-[16px] bg-surface-1 ring-1 ring-line">
+        <SwitchRow label={t.look.lyricGlow} body={t.look.lyricGlowBody} checked={glow} onChange={(v) => setLook({ lyricGlow: v })} />
+        <SwitchRow label={t.look.lyricBlur} body={t.look.lyricBlurBody} checked={blur} onChange={(v) => setLook({ lyricBlur: v })} />
       </div>
     </section>
   );
@@ -104,6 +155,93 @@ function SkipSection() {
         options={SKIPS.map((s): [string, ReactNode] => [String(s), t.settings.seconds(s)])}
       />
       <p className="text-xs text-fg-3">{t.settings.skipBody}</p>
+    </section>
+  );
+}
+
+/** Shuffle that spreads artists out, radio without repeats, Skip to chorus. */
+function PlaybackPrefsSection() {
+  const t = useT();
+  const smart = usePlayback((s) => s.smartShuffle);
+  const noRepeats = usePlayback((s) => s.noRepeats);
+  const chorus = usePlayback((s) => s.chorus);
+  const resume = usePlayback((s) => s.resumeOnHeadphones);
+  const zero = usePlayback((s) => s.pauseAtZero);
+  const setPlayback = usePlayback((s) => s.set);
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-center gap-1.5 text-xs font-medium text-fg-3">
+        <ShuffleIcon size={14} /> {t.playback.title}
+      </h3>
+      <div className="flex flex-col divide-y divide-line rounded-[16px] bg-surface-1 ring-1 ring-line">
+        <SwitchRow label={t.playback.smartShuffle} body={t.playback.smartShuffleBody} checked={smart} onChange={(v) => setPlayback({ smartShuffle: v })} />
+        <SwitchRow label={t.playback.noRepeats} body={t.playback.noRepeatsBody} checked={noRepeats} onChange={(v) => setPlayback({ noRepeats: v })} />
+        <SwitchRow label={t.playback.chorus} body={t.playback.chorusBody} checked={chorus} onChange={(v) => setPlayback({ chorus: v })} />
+        {deviceExtras && (
+          <>
+            <SwitchRow label={t.playback.resume} body={t.playback.resumeBody} checked={resume} onChange={(v) => setPlayback({ resumeOnHeadphones: v })} />
+            <SwitchRow label={t.playback.zero} body={t.playback.zeroBody} checked={zero} onChange={(v) => setPlayback({ pauseAtZero: v })} />
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Desktop: the song you play as your Discord status. */
+function DiscordSection() {
+  const t = useT();
+  const on = useDiscord((s) => s.on);
+  const setOn = useDiscord((s) => s.setOn);
+  if (!discordAvailable) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-center gap-1.5 text-xs font-medium text-fg-3">
+        <DiscordLogoIcon size={14} /> Discord
+      </h3>
+      <div className="flex flex-col divide-y divide-line rounded-[16px] bg-surface-1 ring-1 ring-line">
+        <SwitchRow label={t.discord.show} body={t.discord.showBody} checked={on} onChange={setOn} />
+      </div>
+    </section>
+  );
+}
+
+/** Android: how much the app's cache holds, and a button to empty it (downloads stay). */
+function StorageSection() {
+  const t = useT();
+  const [bytes, setBytes] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void deviceExtras?.cacheSize().then(setBytes).catch(() => {});
+  }, []);
+  if (!deviceExtras) return null;
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-center gap-1.5 text-xs font-medium text-fg-3">
+        <HardDrivesIcon size={14} /> {t.storage.title}
+      </h3>
+      <div className="flex items-center justify-between gap-3 rounded-[16px] bg-surface-1 p-4 ring-1 ring-line">
+        <span className="min-w-0">
+          <span className="block text-sm font-medium">{t.storage.cache}</span>
+          <span className="block text-xs text-fg-2">{bytes === null ? t.common.loading : t.storage.cacheBody(formatBytes(bytes))}</span>
+        </span>
+        <button
+          type="button"
+          disabled={busy || !bytes}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await deviceExtras!.clearCache();
+              setBytes(await deviceExtras!.cacheSize());
+            } finally {
+              setBusy(false);
+            }
+          }}
+          className="h-9 shrink-0 rounded-full bg-surface-3 px-4 text-sm font-medium hover:bg-surface-4 disabled:opacity-50"
+        >
+          {t.storage.clear}
+        </button>
+      </div>
     </section>
   );
 }
@@ -268,15 +406,19 @@ export function SettingsDialog() {
         </section>
 
         <PlayerLookSection />
+          <LyricsLookSection />
 
         <SoundSection />
         <SkipSection />
         <TransitionSection />
+          <PlaybackPrefsSection />
         <BlockedSection />
 
         <LayoutSection />
 
         <ScrobbleSection />
+        <DiscordSection />
+        <StorageSection />
 
         <SyncSection />
 

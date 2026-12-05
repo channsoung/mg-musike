@@ -12,6 +12,8 @@ import { fileStorage } from "./libraryFile.js";
 import { lyricsFor } from "./lyrics.js";
 import { details, findVideoFor, radio, search, suggestions } from "./search.js";
 import { proxyStation, proxyStream, serveFile } from "./stream.js";
+import { chorusStart } from "./chorus.js";
+import { explore, genreCover } from "./explore.js";
 import { langOf, msg, tr } from "./i18n.js";
 import { presentJob, startJob, systemInfo, type Channel } from "./system.js";
 import { refreshTools, type Tools } from "./tools.js";
@@ -164,6 +166,18 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
   // Browse by genre: genre → its artists or all its songs → an artist's top songs
 
   app.get("/api/genres", async (req) => ({ genres: await genres(langOf(req)) }));
+
+  /** Where a song's chorus starts, from YouTube's "Most replayed" graph (null when it has none). */
+  app.get("/api/chorus/:id", async (req) => ({ start: await chorusStart(videoId(req.params)) }));
+
+  app.get("/api/explore", async (req) => explore(String((req.query as { gl?: string }).gl ?? "ZZ"), langOf(req)));
+
+  /** A mood's or genre's picture for its Explore tile. */
+  app.get("/api/genres/:gid/cover", async (req) => {
+    const { gid } = req.params as { gid: string };
+    if (!GENRE_ID.test(gid)) throw new HttpError(400, msg("invalidGenre"));
+    return { cover: await genreCover(gid, langOf(req)) };
+  });
 
   app.get("/api/genres/:gid", async (req) => {
     const { gid } = req.params as { gid: string };

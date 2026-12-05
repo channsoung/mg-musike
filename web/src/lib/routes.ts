@@ -17,6 +17,9 @@ export const paths = {
   stats: "/stats",
   bookmarks: "/bookmarks",
   replay: "/replay",
+  explore: "/explore",
+  /** A YouTube Music playlist (a chart, a mood's list), read live. */
+  list: (id: string) => `/list/${id}`,
 };
 
 /** Hash that opens the full-screen Now Playing sheet on phones (so Back closes it). */

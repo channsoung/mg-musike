@@ -46,6 +46,7 @@ export const en = {
   nav: {
     main: "Main navigation",
     home: "Home",
+    explore: "Explore",
     search: "Search",
     library: "Library",
     settings: "Settings",
@@ -231,6 +232,71 @@ export const en = {
     create: "Create",
     playlistSub: (n: number) => `Playlist · ${count(n, "track", "tracks")}`,
     noPlaylists: "You don't have any playlists yet. Create one here or use any track's menu to start one.",
+  },
+
+  libraryCard: {
+    title: "Your listening experience",
+    minutes: "Minutes listened",
+    plays: (n: number, year: number) => `${count(n, "play", "plays")} · ${year}`,
+    playCount: (n: number) => count(n, "play", "plays"),
+    topSong: "Top song",
+    topArtist: "Top artist",
+    topAlbum: "Top album",
+    you: "You",
+    memberSince: "Member since",
+    offline: "Offline songs",
+    liveStations: "Live stations",
+    statsSub: "Time and top artists",
+    playlists: "Playlists",
+    newSub: "Make your own list",
+    importSub: "From a YouTube or Spotify link",
+    showMore: (n: number) => `Show more (${n})`,
+    showLess: "Show less",
+  },
+
+  explore: {
+    filters: "What Explore shows",
+    filter: { all: "For you", moods: "Moods", genres: "Genres", new: "New releases", charts: "Charts" },
+    failed: "Couldn't load Explore. Try again",
+    empty: "Nothing here right now.",
+    noNew: "No new releases right now. Follow artists to see theirs here.",
+    findArtists: "Find artists",
+  },
+
+  ytList: {
+    kind: "Playlist",
+    fallbackName: "Playlist",
+    openFailed: "Couldn't open this playlist",
+    empty: "This playlist is empty",
+    save: "Save to Library",
+    saved: "Saved",
+  },
+
+  playback: {
+    title: "Playback",
+    smartShuffle: "Smart shuffle",
+    smartShuffleBody: "Spreads artists out and brings your favorites in a little sooner.",
+    noRepeats: "No repeats in a session",
+    noRepeatsBody: "Autoplay radio skips songs you've already heard since opening Musike.",
+    chorus: "Skip to chorus",
+    chorusBody: "A button that jumps to the most replayed part of a song.",
+    skipToChorus: "Skip to chorus",
+    resume: "Resume when headphones connect",
+    resumeBody: "Plays what was paused when you plug in or connect headphones.",
+    zero: "Pause at zero volume",
+    zeroBody: "Pauses when you turn the volume all the way down, and carries on when you turn it up.",
+  },
+
+  discord: {
+    show: "Show on Discord",
+    showBody: "Shows the song you're playing as your Discord status, while the Discord app is open.",
+  },
+
+  storage: {
+    title: "Storage",
+    cache: "Cache",
+    cacheBody: (size: string) => `${size} of pictures and temporary files. Downloads aren't touched.`,
+    clear: "Clear",
   },
 
   collection: {
@@ -840,6 +906,23 @@ export const en = {
     covers: { classic: "Classic", vinyl: "Vinyl", glow: "Glow" },
     wavy: "Wavy progress bar",
     wavyBody: "The bar ripples while music plays.",
+    tint: "Colour from the cover",
+    tintBody: "Tints buttons and highlights with the playing song's cover.",
+    black: "Pure black",
+    blackBody: "Black backgrounds in the dark theme. Saves battery on OLED screens.",
+    calm: "Calm motion",
+    calmBody: "Turns off most animations and transitions.",
+    haptics: "Haptic feedback",
+    hapticsBody: "A short buzz when you play, pause, skip or like.",
+    lyrics: "Lyrics",
+    lyricSize: "Text size",
+    sizes: { s: "Small", m: "Medium", l: "Large" },
+    lyricAlign: "Alignment",
+    aligns: { left: "Left", center: "Centre" },
+    lyricGlow: "Glow on the sung line",
+    lyricGlowBody: "A soft halo around the line being sung.",
+    lyricBlur: "Blur other lines",
+    lyricBlurBody: "Keeps the focus on the line being sung.",
   },
 
   explicit: {

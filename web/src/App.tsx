@@ -1,4 +1,6 @@
+import { MotionConfig } from "motion/react";
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { useLook } from "./stores/look";
 import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
 import { AddToPlaylistDialog, ShortcutsDialog } from "./components/Dialogs";
 import { MiniPlayer, TabBar } from "./components/MobileChrome";
@@ -40,12 +42,16 @@ import Smart from "./views/Smart";
 import Stats from "./views/Stats";
 import Bookmarks from "./views/Bookmarks";
 import Replay from "./views/Replay";
+import Explore from "./views/Explore";
+import YtList from "./views/YtList";
 import "./stores/listening";
 import "./stores/stations";
 import "./stores/sponsor";
 import "./stores/scrobble";
 import "./stores/equalizer";
 import "./stores/releases";
+import "./stores/device";
+import "./stores/discord";
 import Search from "./views/Search";
 
 const SHEET_HASH = `#${NOW_PLAYING_HASH}`;
@@ -124,6 +130,7 @@ export default function App() {
     if (saved) requestAnimationFrame(() => main.current?.scrollTo({ top: saved }));
   }, [location.pathname]);
 
+  const calm = useLook((s) => s.calm);
   const sheetOpen = !isMd && location.hash === SHEET_HASH;
   const closeSheet = () => {
     // Pop the history entry the sheet pushed, so Back and the close button behave the same.
@@ -133,6 +140,7 @@ export default function App() {
   };
 
   return (
+    <MotionConfig reducedMotion={calm ? "always" : "user"}>
     <div className={cn("grain flex h-dvh flex-col bg-bg md:gap-2 md:p-2", desktop && "md:pt-0")}>
       {desktop && <TitleBar />}
       <div className="flex min-h-0 flex-1 md:gap-2">
@@ -166,6 +174,8 @@ export default function App() {
               <Route path={paths.stats} element={<Stats />} />
               <Route path={paths.bookmarks} element={<Bookmarks />} />
               <Route path={paths.replay} element={<Replay />} />
+              <Route path={paths.explore} element={<Explore />} />
+              <Route path="/list/:id" element={<YtList />} />
               <Route path="*" element={<Home />} />
             </Routes>
           )}
@@ -193,5 +203,6 @@ export default function App() {
       <SettingsDialog />
       <Toasts />
     </div>
+    </MotionConfig>
   );
 }

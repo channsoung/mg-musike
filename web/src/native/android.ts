@@ -5,10 +5,14 @@ import { receiveLink } from "../lib/sharedLink";
 import { installTvMode } from "../tv/tvMode";
 
 /** MusikeDevicePlugin.java: what kind of device this is, and the links shared to the app. */
-const Device = registerPlugin<{
+export const Device = registerPlugin<{
   info(): Promise<{ tv: boolean }>;
   launchLink(): Promise<{ text?: string | null }>;
+  cacheSize(): Promise<{ bytes: number }>;
+  clearCache(): Promise<{ freed: number }>;
   addListener(event: "link", handler: (data: { text?: string | null }) => void): Promise<PluginListenerHandle>;
+  addListener(event: "headphones", handler: (data: { connected: boolean }) => void): Promise<PluginListenerHandle>;
+  addListener(event: "volume", handler: (data: { level: number; max: number }) => void): Promise<PluginListenerHandle>;
 }>("MusikeDevice");
 
 // How the app fits into Android itself: Android TV, the Back button and the system bars.

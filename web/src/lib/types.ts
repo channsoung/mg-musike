@@ -116,6 +116,31 @@ export interface Genre {
   name: string;
 }
 
+export interface ExploreArtist {
+  id: string;
+  name: string;
+  thumb: string;
+}
+
+/** A YouTube Music playlist to open: a chart or the week's releases. */
+export interface ExplorePlaylist {
+  id: string;
+  title: string;
+  subtitle: string;
+  thumb: string;
+  art: string;
+}
+
+/** Explore's board: moods and genres, new music videos, a country's charts and top artists. */
+export interface Explore {
+  moods: Genre[];
+  genres: Genre[];
+  videos: Track[];
+  charts: ExplorePlaylist[];
+  artists: ExploreArtist[];
+  released: ExplorePlaylist | null;
+}
+
 export interface GenreArtist {
   id: string;
   name: string;

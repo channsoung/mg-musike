@@ -4,6 +4,9 @@ interface DesktopBridge {
   setTheme: (theme: "dark" | "light") => void;
   /** Missing in desktop builds older than 1.2. */
   setLanguage?: (lang: string) => void;
+  /** Missing in desktop builds older than 2.0. */
+  discordAvailable?: boolean;
+  setDiscord?: (now: { title: string; artist: string; art: string; position: number; duration: number; playing: boolean } | null) => void;
 }
 
 export const desktop = (window as Window & { musikeDesktop?: DesktopBridge }).musikeDesktop;

@@ -1,6 +1,6 @@
 import { ArrowClockwiseIcon, CaretRightIcon, ClockCounterClockwiseIcon, HeartIcon, MagnifyingGlassIcon, PauseIcon, PlayIcon, UserCircleIcon } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { Artwork } from "../components/Artwork";
 import { LogoMark } from "../components/Brand";
 import { EmptyState, PageHeader, Section } from "../components/Page";
@@ -454,6 +454,17 @@ export default function Home() {
       /* this visit only */
     }
   };
+  // "?category=radio" (from Library's shortcuts) picks a chip, then leaves the address.
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("category");
+  useEffect(() => {
+    if (!asked) return;
+    if ((CATEGORIES as readonly string[]).includes(asked)) setCategory(asked as Category);
+    setParams((p) => {
+      p.delete("category");
+      return p;
+    }, { replace: true });
+  }, [asked]);
   const empty = status === "ready" && !favorites.length && !playlists.length && !history.length && !channels.length;
   const all = category === "all";
   // In "All", the recent row mixes songs and videos; "Music" keeps to songs.

@@ -13,7 +13,8 @@ import {
 } from "../lib/api";
 import { createAudio, nativeSleep } from "../lib/audio";
 import { withoutBlocked } from "../lib/blocked";
-import { formatTime, shuffled } from "../lib/format";
+import { formatTime } from "../lib/format";
+import { heardThisSession, shuffle as mixTracks, usePlayback } from "../stores/playback";
 import type { Track } from "../lib/types";
 import { useLibrary } from "../stores/library";
 import { openSettings } from "../stores/system";
@@ -438,6 +439,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
     setMetadata(track);
   }
 
+  /** Favorites, for smart shuffle's head start. */
+  const favoriteIds = () => new Set(useLibrary.getState().favorites.map((f) => f.id));
+
   async function continueWithRadio() {
     const s = get();
     const last = s.queue[s.index];
@@ -446,7 +450,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
     set({ status: "loading", statusText: "fetchingRadio" });
     try {
       const known = new Set(get().queue.map((t) => t.id));
-      const more = withoutBlocked(await api.radio(last), useLibrary.getState().blocked).filter((t) => !known.has(t.id)).slice(0, 25);
+      const more = withoutBlocked(await api.radio(last), useLibrary.getState().blocked)
+        .filter((t) => !known.has(t.id) && !(usePlayback.getState().noRepeats && heardThisSession.has(t.id)))
+        .slice(0, 25);
       if (!more.length) throw new Error("empty");
       set((st) => ({
         queue: [...st.queue, ...more],
@@ -466,6 +472,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     recordedToken = token;
     // Radio stations aren't tracks of the library: no history, nothing to warm up after them.
     if (track.station) return;
+    heardThisSession.add(track.id);
     useLibrary.getState().recordPlay(track);
     // Warm up the next track (and, in Video mode, find and resolve its clip) so it starts quickly.
     const upcoming = s.queue[s.index + 1];
@@ -687,7 +694,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const same = s.queue[s.index]?.id === first.id && s.status !== "error" && s.status !== "idle";
       if (s.shuffle) {
         const rest = tracks.filter((_, i) => i !== start);
-        set({ queue: [first, ...shuffled(rest)], original: tracks.slice(), ...(same ? { index: 0 } : {}) });
+        set({ queue: [first, ...mixTracks(rest, favoriteIds())], original: tracks.slice(), ...(same ? { index: 0 } : {}) });
         if (!same) load(0);
       } else {
         set({ queue: tracks.slice(), original: null, ...(same ? { index: tracks.indexOf(first) } : {}) });
@@ -778,7 +785,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
     startRadio: async (track) => {
       toast(getT().player.startingRadio(track.title));
       try {
-        const related = withoutBlocked(await api.radio(track), useLibrary.getState().blocked).filter((t) => t.id !== track.id);
+        const related = withoutBlocked(await api.radio(track), useLibrary.getState().blocked).filter(
+          (t) => t.id !== track.id && !(usePlayback.getState().noRepeats && heardThisSession.has(t.id)),
+        );
         const s = get();
         const current = s.queue[s.index];
         if (current?.id === track.id) {
@@ -856,7 +865,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       const current = s.queue[s.index];
       if (!s.shuffle) {
         const rest = s.queue.filter((_, i) => i !== s.index);
-        set({ shuffle: true, original: s.queue, queue: current ? [current, ...shuffled(rest)] : shuffled(rest), index: 0 });
+        set({ shuffle: true, original: s.queue, queue: current ? [current, ...mixTracks(rest, favoriteIds())] : mixTracks(rest, favoriteIds()), index: 0 });
         return;
       }
       const present = new Set(s.queue);

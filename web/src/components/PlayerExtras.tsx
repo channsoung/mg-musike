@@ -1,3 +1,4 @@
+import { ChorusButton } from "./ChorusButton";
 import { BookmarkSimpleIcon, CheckIcon, GaugeIcon, MoonIcon, PlayIcon, RadioIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
@@ -161,6 +162,7 @@ export function PlayerExtras({ className, radio = false }: { className?: string;
           <RadioIcon size={16} /> {t.player.radio}
         </Pill>
       )}
+      <ChorusButton className="h-9" />
 
       <Modal open={menu === "speed"} onClose={() => setMenu(null)} title={t.player.speedFor(kind === "video")}>
         <div role="menu" className="flex flex-col">
