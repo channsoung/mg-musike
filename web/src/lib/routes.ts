@@ -16,6 +16,7 @@ export const paths = {
   smart: (id: string) => `/smart/${id}`,
   stats: "/stats",
   bookmarks: "/bookmarks",
+  replay: "/replay",
 };
 
 /** Hash that opens the full-screen Now Playing sheet on phones (so Back closes it). */

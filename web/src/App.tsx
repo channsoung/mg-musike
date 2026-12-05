@@ -18,6 +18,7 @@ import { getT } from "./i18n";
 import { capabilities } from "./lib/api";
 import { cn } from "./lib/format";
 import { legacyRedirect, NOW_PLAYING_HASH, paths } from "./lib/routes";
+import { onSharedLink } from "./lib/sharedLink";
 import { usePlayer } from "./player/player";
 import { useLibrary } from "./stores/library";
 import { useDownloads } from "./stores/downloads";
@@ -38,7 +39,13 @@ import Podcast from "./views/Podcast";
 import Smart from "./views/Smart";
 import Stats from "./views/Stats";
 import Bookmarks from "./views/Bookmarks";
+import Replay from "./views/Replay";
 import "./stores/listening";
+import "./stores/stations";
+import "./stores/sponsor";
+import "./stores/scrobble";
+import "./stores/equalizer";
+import "./stores/releases";
 import Search from "./views/Search";
 
 const SHEET_HASH = `#${NOW_PLAYING_HASH}`;
@@ -57,6 +64,12 @@ export default function App() {
   const main = useRef<HTMLElement>(null);
 
   useShortcuts();
+
+  // A link shared to the app: Search shows it, plays a song or video at once, and offers to import a playlist.
+  useEffect(
+    () => onSharedLink((link) => navigate(`${paths.search}?${new URLSearchParams({ q: link, play: "1" })}`)),
+    [navigate],
+  );
 
   useEffect(() => {
     // The library first, then sync it with the account (when signed in) against what's on this device.
@@ -152,6 +165,7 @@ export default function App() {
               <Route path="/smart/:id" element={<Smart />} />
               <Route path={paths.stats} element={<Stats />} />
               <Route path={paths.bookmarks} element={<Bookmarks />} />
+              <Route path={paths.replay} element={<Replay />} />
               <Route path="*" element={<Home />} />
             </Routes>
           )}

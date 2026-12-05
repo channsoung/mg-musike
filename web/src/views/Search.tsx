@@ -11,6 +11,7 @@ import {
   WarningCircleIcon,
   XIcon,
 } from "@phosphor-icons/react";
+import { useExplicit } from "../stores/explicit";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { AlbumGrid, ArtistGrid } from "../components/AlbumTiles";
@@ -27,7 +28,7 @@ import type { AlbumCard, ArtistCard, Track } from "../lib/types";
 import { usePlayer } from "../player/player";
 import { parseList } from "./BatchSearch";
 import { ImportPlaylistDialog } from "../components/ImportPlaylistDialog";
-import { playlistFromLink } from "../lib/playlistLink";
+import { playlistFromLink, spotifyFromLink } from "../lib/playlistLink";
 import { useIdentify } from "../stores/identify";
 
 const RECENT_KEY = "musike:recent-searches";
@@ -75,6 +76,7 @@ export default function Search() {
   const t = useT();
   const [text, setText] = useState(q);
   const [results, setResults] = useState<Track[] | null>(null);
+  const hideExplicit = useExplicit((s) => s.hide);
   const [albums, setAlbums] = useState<AlbumCard[] | null>(null);
   const [artists, setArtists] = useState<ArtistCard[] | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "ok" | "error">("idle");
@@ -93,7 +95,22 @@ export default function Search() {
 
   const linkId = videoIdFromUrl(text);
   // A playlist link: offered for import (a watch link inside a playlist gets both).
-  const listLink = playlistFromLink(text);
+  const listLink = playlistFromLink(text) ?? spotifyFromLink(text);
+  // Opened from a link shared to the app (native/android.ts): play it as soon as it's found.
+  const autoPlay = useRef(params.get("play") === "1");
+  useEffect(() => {
+    if (params.get("play") !== "1") return;
+    autoPlay.current = true;
+    // Once only: coming Back to this search later mustn't start it again.
+    const p = new URLSearchParams(params);
+    p.delete("play");
+    setParams(p, { replace: true });
+    // The same link shared again: it's already found.
+    if (linkTrack && typeof linkTrack === "object" && linkTrack.id === linkId) {
+      autoPlay.current = false;
+      playTrack(linkTrack);
+    }
+  }, [params]);
   const [importOpen, setImportOpen] = useState(false);
   // "a, b, c" probably means three songs; offer to search each one (titles can have commas, so only offer).
   const listTerms = linkId || !text.includes(",") ? [] : parseList(text);
@@ -181,8 +198,8 @@ export default function Search() {
     setLinkTrack("loading");
     api
       .prepare(linkId, ctrl.signal)
-      .then((r) =>
-        setLinkTrack({
+      .then((r) => {
+        const track: Track = {
           id: r.id,
           title: r.title,
           artist: t.search.youtubeLink,
@@ -190,8 +207,13 @@ export default function Search() {
           thumb: `https://i.ytimg.com/vi/${r.id}/mqdefault.jpg`,
           art: `https://i.ytimg.com/vi/${r.id}/hq720.jpg`,
           kind: "video",
-        }),
-      )
+        };
+        setLinkTrack(track);
+        if (autoPlay.current) {
+          autoPlay.current = false;
+          playTrack(track);
+        }
+      })
       .catch((e: Error) => e.name !== "AbortError" && setLinkTrack("error"));
     return () => ctrl.abort();
   }, [linkId]);
@@ -434,7 +456,9 @@ export default function Search() {
           />
         )}
 
-        {!linkId && state === "ok" && results && results.length > 0 && <TrackList tracks={results} showAlbum={kind === "song"} />}
+        {!linkId && state === "ok" && results && results.length > 0 && (
+          <TrackList tracks={hideExplicit ? results.filter((r) => !r.explicit) : results} showAlbum={kind === "song"} />
+        )}
 
         {!linkId && state === "idle" && identified.length > 0 && (
           <div className="flex flex-col gap-2 px-2 pb-6 md:px-3">

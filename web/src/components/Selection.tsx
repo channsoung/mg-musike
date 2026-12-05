@@ -1,4 +1,5 @@
 import { CheckIcon, HeartIcon, ListChecksIcon, PauseIcon, PlayIcon, PlaylistIcon, VideoCameraIcon, XIcon } from "@phosphor-icons/react";
+import { ExplicitBadge } from "./ExplicitBadge";
 import { useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
@@ -207,6 +208,7 @@ export function SelectableRow({
       <button type="button" onClick={onToggle} className={cn("min-w-0 flex-1 text-left", !selected && "opacity-60")}>
         <Marquee text={track.title} className={cn("text-[15px] leading-tight font-medium", isCurrent && "text-accent-text")} />
         <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-fg-2">
+          {track.explicit && <ExplicitBadge />}
           {track.kind === "video" && <VideoCameraIcon size={13} className="shrink-0 text-fg-3" aria-label={t.common.video} />}
           <span className="truncate">
             {track.artist || t.common.youtube}

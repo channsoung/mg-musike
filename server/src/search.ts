@@ -80,7 +80,14 @@ export function toTrack(item: any, kind: Track["kind"]): Track | null {
     ...(typeof channelId === "string" && CHANNEL_ID.test(channelId) ? { channelId } : {}),
     ...(typeof artistId === "string" ? { artistId } : {}),
     ...(typeof albumId === "string" && ALBUM_ID.test(albumId) ? { albumId } : {}),
+    ...(isExplicit(item) ? { explicit: true } : {}),
   };
+}
+
+/** Whether YouTube Music shows its "E" badge on the item. */
+export function isExplicit(item: any): boolean {
+  const badges: any[] = [...(Array.isArray(item?.badges) ? item.badges : []), ...(Array.isArray(item?.subtitle_badges) ? item.subtitle_badges : [])];
+  return badges.some((b) => b?.icon_type === "MUSIC_EXPLICIT_BADGE" || /explicit/i.test(String(b?.label ?? b?.accessibility_label ?? "")));
 }
 
 /** Tracks from every shelf of a search response, not just the first (a "did you mean" block can come first). */

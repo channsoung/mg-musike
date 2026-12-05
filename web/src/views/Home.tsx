@@ -21,6 +21,9 @@ import { useMixes } from "../stores/mixes";
 import { withoutBlocked } from "../lib/blocked";
 import { Cover } from "../components/Cover";
 import { Equalizer } from "../components/Brand";
+import { AlbumTile } from "../components/AlbumTiles";
+import { useReleases } from "../stores/releases";
+import { RadioShelf } from "../components/RadioShelf";
 
 function Shortcut({ to, label, tracks, cover }: { to: string; label: string; tracks: Track[]; cover: ReactNode }) {
   const playList = usePlayer((s) => s.playList);
@@ -321,6 +324,29 @@ function AudiobookShelves() {
   );
 }
 
+/** "New releases": this year's albums and singles from the artists you follow (stores/releases.ts). */
+function NewReleasesShelf() {
+  const t = useT();
+  const releases = useReleases((s) => s.releases);
+  if (!releases.length) return null;
+  return (
+    <Section title={t.releases.title}>
+      <ul className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 md:scroll-px-6 md:px-6">
+        {releases.slice(0, 20).map((r) => (
+          <li key={r.album.id} className="relative w-36 shrink-0 snap-start md:w-44">
+            <AlbumTile album={{ ...r.album, artist: r.album.artist || r.artistName }} />
+            {r.fresh && (
+              <span className="pointer-events-none absolute top-2 left-2 rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold tracking-wide text-accent-ink uppercase">
+                {t.releases.badge}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 /** "Made for you": mixes built around the artists you play most (stores/mixes.ts). */
 function MadeForYouShelf() {
   const t = useT();
@@ -363,7 +389,7 @@ function MadeForYouShelf() {
   );
 }
 
-const CATEGORIES = ["all", "music", "videos", "podcasts", "audiobooks", "following"] as const;
+const CATEGORIES = ["all", "music", "videos", "radio", "podcasts", "audiobooks", "following"] as const;
 type Category = (typeof CATEGORIES)[number];
 const CATEGORY_KEY = "musike:home-category";
 
@@ -508,6 +534,8 @@ export default function Home() {
             </Section>
           )}
 
+          {(all || category === "music") && <NewReleasesShelf />}
+
           {(all || category === "music") && <MadeForYouShelf />}
 
           {(category === "music" || (all && show.homePopular)) && <PopularShelf />}
@@ -515,6 +543,8 @@ export default function Home() {
           {category === "podcasts" && <PodcastShelf grid />}
 
           {category === "audiobooks" && <AudiobookShelves />}
+
+          {category === "radio" && <RadioShelf />}
 
           {(all || category === "following") && channels.length > 0 && (
             <Section title={t.channels.fromYourChannels}>

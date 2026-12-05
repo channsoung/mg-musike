@@ -1,4 +1,5 @@
 import { ClockIcon, DotsThreeIcon, HeartIcon, PauseIcon, VideoCameraIcon } from "@phosphor-icons/react";
+import { ExplicitBadge } from "./ExplicitBadge";
 import { memo, type MouseEvent } from "react";
 import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
@@ -74,6 +75,7 @@ const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, i
         <Marquee text={track.title} className={cn("text-[15px] leading-tight font-medium", isCurrent ? "text-accent-text" : "text-fg")} />
         <p className="mt-0.5 flex items-center gap-1.5 truncate text-[13px] text-fg-2">
           <DownloadMark id={track.id} />
+          {track.explicit && <ExplicitBadge />}
           {track.kind === "video" && <VideoCameraIcon size={13} className="shrink-0 text-fg-3" aria-label={t.common.video} />}
           <span className="truncate">
             {track.artist || t.common.youtube}

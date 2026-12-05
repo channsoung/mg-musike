@@ -62,6 +62,7 @@ export function sanitizeTrack(input: unknown): Track {
     ...(typeof t.albumId === "string" && ALBUM_ID.test(t.albumId) ? { albumId: t.albumId } : {}),
     ...(typeof t.playedAt === "number" && Number.isFinite(t.playedAt) && t.playedAt > 0 ? { playedAt: Math.round(t.playedAt) } : {}),
     ...(typeof t.plays === "number" && Number.isFinite(t.plays) && t.plays >= 1 ? { plays: Math.min(1e6, Math.round(t.plays)) } : {}),
+    ...(t.explicit === true ? { explicit: true } : {}),
   };
 }
 

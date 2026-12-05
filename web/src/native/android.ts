@@ -1,11 +1,15 @@
 import { App } from "@capacitor/app";
-import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from "@capacitor/core";
+import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle, type PluginListenerHandle } from "@capacitor/core";
+import { linkInText } from "../lib/playlistLink";
+import { receiveLink } from "../lib/sharedLink";
 import { installTvMode } from "../tv/tvMode";
 
-/** MusikeDevicePlugin.java: what kind of device this is. */
-const Device = registerPlugin<{ info(): Promise<{ tv: boolean }> }>("MusikeDevice", {
-  web: () => ({ info: async () => ({ tv: false }) }),
-});
+/** MusikeDevicePlugin.java: what kind of device this is, and the links shared to the app. */
+const Device = registerPlugin<{
+  info(): Promise<{ tv: boolean }>;
+  launchLink(): Promise<{ text?: string | null }>;
+  addListener(event: "link", handler: (data: { text?: string | null }) => void): Promise<PluginListenerHandle>;
+}>("MusikeDevice");
 
 // How the app fits into Android itself: Android TV, the Back button and the system bars.
 if (Capacitor.isNativePlatform()) {
@@ -17,6 +21,15 @@ if (Capacitor.isNativePlatform()) {
       installTvMode();
     })
     .catch(() => {});
+
+  // A YouTube (or Spotify) link shared to Musike from another app, or opened with it: the app plays or imports it.
+  if (Capacitor.getPlatform() === "android") {
+    const take = (text?: string | null) => text && receiveLink(linkInText(text));
+    void Device.launchLink()
+      .then(({ text }) => take(text))
+      .catch(() => {});
+    void Device.addListener("link", ({ text }) => take(text)).catch(() => {});
+  }
 
   // Back closes what's on top (a dialog, a menu), then goes back through pages, then sends the app to the
   // background, where the music keeps playing.

@@ -9,6 +9,27 @@ import { invalidate, resolveStreams, type StreamFormat } from "./ytdlp.js";
 const PASS_HEADERS = ["content-length", "content-range", "accept-ranges", "last-modified"];
 
 /**
+ * Relays a live radio station. Only stations from the directory get here (by their id), never an arbitrary address.
+ * A live stream has no end and no Range: it flows until the listener stops.
+ */
+export async function proxyStation(req: FastifyRequest, reply: FastifyReply, url: string) {
+  const controller = new AbortController();
+  reply.raw.on("close", () => controller.abort());
+  const upstream = await fetch(url, {
+    headers: { "user-agent": "Musike", "icy-metadata": "0" },
+    signal: controller.signal,
+    redirect: "follow",
+  }).catch(() => null);
+  if (!upstream?.ok || !upstream.body) throw new HttpError(502, msg("stationRefused"));
+  reply.code(200);
+  reply.header("content-type", upstream.headers.get("content-type") || "audio/mpeg");
+  reply.header("cache-control", "no-store");
+  const body = Readable.fromWeb(upstream.body as any);
+  body.on("error", () => body.destroy());
+  return reply.send(body);
+}
+
+/**
  * Proxies a googlevideo stream, forwarding Range so the browser can seek natively.
  * googlevideo URLs are bound to the IP that resolved them, so the bytes must flow through this server.
  */

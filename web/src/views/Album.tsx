@@ -1,5 +1,5 @@
 import { ArrowRightIcon, MusicNotesIcon, PauseIcon, PlayIcon, PlaylistIcon, ShuffleIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { Artwork } from "../components/Artwork";
 import { DownloadAllButton } from "../components/DownloadControls";
@@ -11,6 +11,7 @@ import { useRemote } from "../hooks/useRemote";
 import { useI18n, useT } from "../i18n";
 import { api } from "../lib/api";
 import { shuffled } from "../lib/format";
+import { useReleases } from "../stores/releases";
 import { paths } from "../lib/routes";
 import type { AlbumPage } from "../lib/types";
 import { usePlayer } from "../player/player";
@@ -30,6 +31,8 @@ export default function Album() {
   const createPlaylist = useLibrary((s) => s.createPlaylist);
   const [saved, setSaved] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // A new release, once opened, is no longer "new".
+  useEffect(() => useReleases.getState().opened(id), [id]);
 
   const album = page.status === "ok" ? page.data : null;
   const tracks = album?.tracks ?? [];

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
-import { playlistFromLink } from "../lib/playlistLink";
+import { playlistFromLink, spotifyFromLink } from "../lib/playlistLink";
 import { paths } from "../lib/routes";
 import type { ImportedPlaylist } from "../lib/types";
 import { useLibrary } from "../stores/library";
@@ -30,16 +30,18 @@ export function ImportPlaylistDialog({ open, link: initial = "", onClose }: { op
 
   // Looked up as soon as the link is one: no extra button press.
   const parsed = playlistFromLink(link);
+  // A Spotify link: its songs are each found on YouTube Music, which takes a little while.
+  const spotify = parsed ? null : spotifyFromLink(link);
+  const key = parsed ? `yt:${parsed.id}:${parsed.music}` : spotify ? `sp:${spotify.kind}:${spotify.id}` : null;
   useEffect(() => {
-    if (!open || !parsed) return setState({ status: "idle" });
+    if (!open || !key) return setState({ status: "idle" });
     const ctrl = new AbortController();
     setState({ status: "loading" });
-    api
-      .youtubePlaylist(parsed.id, parsed.music, ctrl.signal)
+    (parsed ? api.youtubePlaylist(parsed.id, parsed.music, ctrl.signal) : api.spotifyPlaylist(spotify!.kind, spotify!.id, ctrl.signal))
       .then((playlist) => setState({ status: "ok", playlist }))
       .catch((e: Error) => e.name !== "AbortError" && setState({ status: "error", message: e.message }));
     return () => ctrl.abort();
-  }, [open, parsed?.id, parsed?.music]);
+  }, [open, key]);
 
   const save = async () => {
     if (state.status !== "ok") return;
@@ -71,7 +73,9 @@ export function ImportPlaylistDialog({ open, link: initial = "", onClose }: { op
           />
         </div>
 
-        {link.trim() && !parsed && <p className="text-xs text-fg-2">{t.importPlaylist.notALink}</p>}
+        {link.trim() && !key && <p className="text-xs text-fg-2">{t.importPlaylist.notALink}</p>}
+
+        {state.status === "loading" && spotify && <p className="text-xs text-fg-2">{t.importPlaylist.spotifyMatching}</p>}
 
         {state.status === "loading" && (
           <div className="flex items-center gap-3 rounded-[14px] bg-surface-1 p-3 ring-1 ring-line" aria-busy="true">
@@ -108,6 +112,9 @@ export function ImportPlaylistDialog({ open, link: initial = "", onClose }: { op
               ))}
               {state.playlist.tracks.length > 4 && <li className="text-fg-3">{t.importPlaylist.more(state.playlist.tracks.length - 4)}</li>}
             </ul>
+            {spotify && state.playlist.total !== null && state.playlist.total > state.playlist.tracks.length && (
+              <p className="text-xs text-fg-3">{t.importPlaylist.spotifyMissing(state.playlist.total - state.playlist.tracks.length)}</p>
+            )}
             {/* Only when the 500-track limit cut it short (a few missing ones are private or deleted videos). */}
             {state.playlist.total !== null && state.playlist.tracks.length >= 500 && state.playlist.total > state.playlist.tracks.length && (
               <p className="text-xs text-fg-3">{t.importPlaylist.partial(state.playlist.tracks.length, state.playlist.total)}</p>

@@ -133,7 +133,8 @@ export const useUi = create<UiState>((set, get) => ({
   },
   dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 
-  openMenu: (menu) => set({ menu }),
+  // Radio stations have no track menu: nothing in it (playlists, favorites, artist) applies to them.
+  openMenu: (menu) => !menu.track.station && set({ menu }),
   closeMenu: () => set({ menu: null }),
   openAddToPlaylist: (addToPlaylist) => set({ addToPlaylist, menu: null }),
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),

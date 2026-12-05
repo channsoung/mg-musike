@@ -5,6 +5,7 @@ import {
   capabilities,
   explainStreamError,
   loudnessOf,
+  stationSource,
   streamSource,
   systemMedia,
   type ApiError,
@@ -215,16 +216,16 @@ function lookupClip(track: Track): Promise<string | null> {
 }
 
 const needsClipLookup = (track: Track, preferVideo: boolean) =>
-  preferVideo && track.kind === "song" && !clipFor.has(track.id);
+  preferVideo && track.kind === "song" && !track.station && !clipFor.has(track.id);
 
 export const usePlayer = create<PlayerState>((set, get) => {
   const kindFor = (track: Track): Kind =>
-    capabilities.video && get().preferVideo && (track.kind === "video" || !!clipFor.get(track.id)) ? "video" : "audio";
+    capabilities.video && get().preferVideo && !track.station && (track.kind === "video" || !!clipFor.get(track.id)) ? "video" : "audio";
   /** The YouTube id to stream: the song itself, or its music video in Video mode. */
   const mediaIdFor = (track: Track, kind: Kind) =>
     kind === "video" && track.kind !== "video" ? clipFor.get(track.id)! : track.id;
   const noteFor = (track: Track) =>
-    get().preferVideo && track.kind === "song" && clipFor.get(track.id) === null ? ("noClip" as const) : null;
+    get().preferVideo && track.kind === "song" && !track.station && clipFor.get(track.id) === null ? ("noClip" as const) : null;
   const activeMedia = (): HTMLMediaElement | null => (loaded ? mediaFor(loaded.kind) : null);
 
   // Listening comfort: speed, volume levelling, sleep timer.
@@ -291,7 +292,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     if (!s.gapless || !hasNext()) return;
     // Twenty seconds before the end the next track is resolved again, so its stream is fresh when it's needed.
     const upcoming = s.queue[s.index + 1];
-    if (upcoming && left <= 20 && warmedToken !== token) {
+    if (upcoming && !upcoming.station && left <= 20 && warmedToken !== token) {
       warmedToken = token;
       api.prepare(upcoming.id).catch(() => {});
     }
@@ -423,8 +424,9 @@ export const usePlayer = create<PlayerState>((set, get) => {
       applyVolume();
       if (autoplay) play(media);
     };
-    // The server's proxy URL is known right away; on Android the stream is first resolved on the phone.
-    const source = streamSource(mediaIdFor(track, kind), kind, s.quality);
+    // The server's proxy URL is known right away; on Android the stream is first resolved on the phone. A radio
+    // station plays its own live stream.
+    const source = track.station ? stationSource(track.station) : streamSource(mediaIdFor(track, kind), kind, s.quality);
     if (typeof source === "string") start(source);
     else {
       const mine = token;
@@ -440,6 +442,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const s = get();
     const last = s.queue[s.index];
     if (!last) return;
+    if (last.station) return set({ status: "paused", statusText: null });
     set({ status: "loading", statusText: "fetchingRadio" });
     try {
       const known = new Set(get().queue.map((t) => t.id));
@@ -461,10 +464,12 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const track = s.queue[s.index];
     if (!track || recordedToken === token) return;
     recordedToken = token;
+    // Radio stations aren't tracks of the library: no history, nothing to warm up after them.
+    if (track.station) return;
     useLibrary.getState().recordPlay(track);
     // Warm up the next track (and, in Video mode, find and resolve its clip) so it starts quickly.
     const upcoming = s.queue[s.index + 1];
-    if (!upcoming) return;
+    if (!upcoming || upcoming.station) return;
     if (s.preferVideo) void lookupClip(upcoming).then((id) => api.prepare(id ?? upcoming.id).catch(() => {}));
     else api.prepare(upcoming.id).catch(() => {});
   }

@@ -1,10 +1,11 @@
-import { MicrophoneStageIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { MicrophoneStageIcon, QuotesIcon, RadioIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
 import { api } from "../lib/api";
 import { cn } from "../lib/format";
 import type { Lyrics, Track } from "../lib/types";
 import { usePlayer } from "../player/player";
+import { LyricCardDialog } from "./LyricCard";
 
 /** A line is shown as current this long before its time: the eye needs a moment to get there. */
 const LEAD = 0.25;
@@ -18,9 +19,11 @@ const memo = new Map<string, Lyrics | null>();
 
 function useLyrics(track: Track): State {
   const [state, setState] = useState<State>(() =>
-    memo.has(track.id) ? { status: "ok", lyrics: memo.get(track.id) ?? null } : { status: "loading" },
+    memo.has(track.id) || track.station ? { status: "ok", lyrics: memo.get(track.id) ?? null } : { status: "loading" },
   );
   useEffect(() => {
+    // Live radio has no lyrics to look up.
+    if (track.station) return setState({ status: "ok", lyrics: null });
     if (memo.has(track.id)) return setState({ status: "ok", lyrics: memo.get(track.id) ?? null });
     setState({ status: "loading" });
     const ctrl = new AbortController();
@@ -62,6 +65,7 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
   const seek = usePlayer((s) => s.seek);
   const list = useRef<HTMLOListElement>(null);
   const handsOffUntil = useRef(0);
+  const [carding, setCarding] = useState(false);
 
   const lyrics = state.status === "ok" ? state.lyrics : null;
   const lines = lyrics?.synced ?? null;
@@ -103,6 +107,17 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
     );
   }
 
+  if (track.station) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
+        <span className="grid size-14 place-items-center rounded-[16px] bg-surface-3 text-fg-2">
+          <RadioIcon size={26} />
+        </span>
+        <p className="font-semibold">{t.stations.noLyrics}</p>
+      </div>
+    );
+  }
+
   if (state.status === "error" || !lyrics) {
     return (
       <div className="flex flex-col items-center gap-3 px-6 py-16 text-center">
@@ -115,7 +130,20 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
     );
   }
 
-  const credit = <p className="px-2 pt-6 pb-2 text-xs text-fg-3">{t.nowPlaying.lyricsFrom(lyrics.source)}</p>;
+  const cardLines = lines ? lines.map((l) => l.text) : (lyrics.plain ?? "").split(/\r?\n/);
+  const credit = (
+    <div className="flex items-center justify-between gap-3 px-2 pt-6 pb-2">
+      <p className="text-xs text-fg-3">{t.nowPlaying.lyricsFrom(lyrics.source)}</p>
+      <button
+        type="button"
+        onClick={() => setCarding(true)}
+        className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-surface-3 px-3 text-xs font-medium text-fg-2 hover:text-fg"
+      >
+        <QuotesIcon size={14} weight="fill" /> {t.lyricCard.open}
+      </button>
+      <LyricCardDialog open={carding} onClose={() => setCarding(false)} track={track} lines={cardLines} start={active} />
+    </div>
+  );
 
   if (!lines) {
     return (

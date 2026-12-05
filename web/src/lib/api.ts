@@ -5,13 +5,15 @@ import {
   type Downloader,
   type ErrorCode,
   type ImportResult,
+  type LastfmCall,
+  type ListenbrainzCall,
   type MusikeApi,
   type Prepared,
   type SystemInfo,
   type SystemJob,
   type SystemMedia,
 } from "./apiTypes";
-import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 // The HTTP backend: the Musike server (web app, desktop app). The Android build swaps this module for native/api.ts.
 export * from "./apiTypes";
@@ -61,6 +63,12 @@ export const api: MusikeApi = {
     request<TrackLinks>(`/api/links/${t.id}?${new URLSearchParams({ title: t.title, artist: t.artist })}`, { signal }),
   youtubePlaylist: (id: string, music: boolean, signal?: AbortSignal) =>
     request<ImportedPlaylist>(`/api/youtube-playlist?${new URLSearchParams({ list: id, music: music ? "1" : "0" })}`, { signal }),
+  spotifyPlaylist: (kind, id, signal) => request<ImportedPlaylist>(`/api/spotify?${new URLSearchParams({ kind, id })}`, { signal }),
+  stations: (country) => request<{ stations: Station[] }>(`/api/stations?country=${encodeURIComponent(country)}`).then((r) => r.stations),
+  searchStations: (q, signal) =>
+    request<{ stations: Station[] }>(`/api/stations/search?q=${encodeURIComponent(q)}`, { signal }).then((r) => r.stations),
+  lastfm: (call: LastfmCall) => request<unknown>("/api/scrobble/lastfm", { method: "POST", json: call }),
+  listenbrainz: (call: ListenbrainzCall) => request<void>("/api/scrobble/listenbrainz", { method: "POST", json: call }),
   audiobooks: () => request<Audiobooks>("/api/audiobooks"),
   podcasts: () => request<{ shows: PodcastShow[] }>("/api/podcasts").then((r) => r.shows),
   popular: (country: string) => request<Popular>(`/api/popular?gl=${encodeURIComponent(country)}`),
@@ -115,6 +123,28 @@ export const api: MusikeApi = {
 export const streamSource = (id: string, kind: "audio" | "video", quality: "sd" | "hd"): string | Promise<string> =>
   kind === "audio" ? `/api/stream/${id}/audio` : `/api/stream/${id}/video?q=${quality}`;
 
+/** A radio station's sound: through the server, so the equalizer can shape it and http-only stations play. */
+export const stationSource = (station: Station): string => `/api/stations/${station.id}/stream`;
+
+/** Shares a picture (a lyric card): the system share sheet where the browser has one, else a download. */
+export async function shareImage(name: string, blob: Blob, title: string): Promise<void> {
+  const file = new File([blob], name, { type: blob.type });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title });
+      return;
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /** Saves a text file the way this platform does it: a browser download (the desktop app shows "Save as"). */
 export async function saveFile(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
@@ -124,6 +154,9 @@ export async function saveFile(name: string, text: string) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+/** The browser and desktop app shape the sound with Web Audio (stores/equalizer.ts): no native equalizer. */
+export const nativeEqualizer: import("./apiTypes").NativeEqualizer | null = null;
 
 /** Only the Android app needs its own bridge to the system's media controls. */
 export const systemMedia: SystemMedia | null = null;

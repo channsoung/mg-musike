@@ -25,6 +25,8 @@ import { VideoQualityButton } from "./VideoQuality";
 import { cn, formatTime } from "../lib/format";
 import type { Track } from "../lib/types";
 import { selectCurrent, usePlayer } from "../player/player";
+import { useStations } from "../stores/stations";
+import { useLook } from "../stores/look";
 import { useLibrary } from "../stores/library";
 import { IconButton, PlayDisc } from "./IconButton";
 import { Slider } from "./Slider";
@@ -131,7 +133,10 @@ export function Scrubber({ touch = false, className }: { touch?: boolean; classN
   const seek = usePlayer((s) => s.seek);
   const [scrub, setScrub] = useState<number | null>(null);
   const shown = scrub ?? position;
-  const chapters = useChapters(usePlayer(selectCurrent));
+  const current = usePlayer(selectCurrent);
+  const chapters = useChapters(current);
+  const wavyOn = useLook((s) => s.wavy);
+  const wavy = usePlayer((s) => s.status === "playing") && wavyOn;
   const chapter = chapters.length ? chapters[chapterAt(chapters, shown)] : undefined;
 
   const time = <span className="w-10 shrink-0 font-mono text-[11px] text-fg-3 tabular-nums">{formatTime(shown)}</span>;
@@ -150,11 +155,24 @@ export function Scrubber({ touch = false, className }: { touch?: boolean; classN
       </span>
     ) : null;
 
+  // Live radio has no length to show or seek in.
+  if (current?.station) {
+    return (
+      <div className={cn("flex items-center gap-2", touch && "py-1", className)}>
+        <span className="flex items-center gap-1.5 rounded-full bg-danger/15 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-danger uppercase">
+          <span className="size-1.5 animate-pulse rounded-full bg-danger" /> {t.stations.live}
+        </span>
+        <span className="h-1 flex-1 rounded-full bg-surface-4" />
+        <span className="w-10 shrink-0 text-right font-mono text-[11px] text-fg-3 tabular-nums">{formatTime(position)}</span>
+      </div>
+    );
+  }
+
   if (touch) {
     return (
       <div className={className}>
         <div className="relative">
-          <Slider label={t.player.progress} value={position} max={duration} buffered={buffered} onChange={seek} onScrub={setScrub} showThumb step={5} valueText={formatTime} />
+          <Slider label={t.player.progress} value={position} max={duration} buffered={buffered} onChange={seek} onScrub={setScrub} showThumb step={5} valueText={formatTime} wavy={wavy} />
           {marks}
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2">
@@ -169,7 +187,7 @@ export function Scrubber({ touch = false, className }: { touch?: boolean; classN
     <div className={cn("flex items-center gap-2", className)}>
       <span className="text-right">{time}</span>
       <div className="relative flex-1" title={chapter ? t.nowPlaying.chapterNow(chapter.title) : undefined}>
-        <Slider label={t.player.progress} value={position} max={duration} buffered={buffered} onChange={seek} onScrub={setScrub} step={5} valueText={formatTime} className="w-full" />
+        <Slider label={t.player.progress} value={position} max={duration} buffered={buffered} onChange={seek} onScrub={setScrub} step={5} valueText={formatTime} className="w-full" wavy={wavy} />
         {marks}
       </div>
       {total}
@@ -196,8 +214,13 @@ export function Volume({ className }: { className?: string }) {
 }
 
 export function FavoriteButton({ track, size = "md" }: { track: Track | null; size?: "sm" | "md" | "lg" }) {
-  const isFavorite = useLibrary((s) => !!track && s.favorites.some((t) => t.id === track.id));
-  const toggle = useLibrary((s) => s.toggleFavorite);
+  // A radio station is starred among your stations, not added to Favorites (which holds YouTube tracks).
+  const favoriteSong = useLibrary((s) => !!track && s.favorites.some((t) => t.id === track.id));
+  const favoriteStation = useStations((s) => !!track?.station && s.favorites.some((f) => f.id === track.id));
+  const isFavorite = track?.station ? favoriteStation : favoriteSong;
+  const toggleSong = useLibrary((s) => s.toggleFavorite);
+  const toggleStation = useStations((s) => s.toggleFavorite);
+  const toggle = (t: Track) => (t.station ? toggleStation(t.station) : void toggleSong(t));
   const t = useT();
   return (
     <IconButton
@@ -205,7 +228,7 @@ export function FavoriteButton({ track, size = "md" }: { track: Track | null; si
       active={isFavorite}
       size={size}
       disabled={!track}
-      onClick={() => track && void toggle(track)}
+      onClick={() => track && toggle(track)}
     >
       <HeartIcon size={size === "lg" ? 24 : 19} weight={isFavorite ? "fill" : "regular"} />
     </IconButton>

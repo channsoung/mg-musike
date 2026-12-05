@@ -15,6 +15,8 @@ interface Props {
   showThumb?: boolean;
   onScrub?: (v: number | null) => void;
   className?: string;
+  /** The played part ripples (the progress bar while music plays, when chosen in Settings). */
+  wavy?: boolean;
 }
 
 export function Slider({
@@ -29,6 +31,7 @@ export function Slider({
   showThumb,
   onScrub,
   className,
+  wavy = false,
 }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
@@ -99,15 +102,26 @@ export function Slider({
       onKeyDown={onKeyDown}
       className={cn("group relative flex h-5 cursor-pointer touch-none items-center select-none", className)}
     >
-      <div ref={track} className="relative h-1 w-full overflow-hidden rounded-full bg-surface-4 transition-[height] duration-200 group-hover:h-1.5">
-        <div className="absolute inset-y-0 left-0 bg-fg-3/40" style={{ width: `${bufPct}%` }} />
-        <div
-          className={cn(
-            "absolute inset-y-0 left-0 rounded-full transition-colors",
-            drag !== null ? "bg-accent" : "bg-fg group-hover:bg-accent",
-          )}
-          style={{ width: `${pct}%` }}
-        />
+      <div
+        ref={track}
+        className={cn(
+          "relative h-1 w-full rounded-full bg-surface-4 transition-[height] duration-200",
+          wavy && drag === null ? "overflow-visible" : "overflow-hidden group-hover:h-1.5",
+        )}
+      >
+        <div className="absolute inset-y-0 left-0 rounded-full bg-fg-3/40" style={{ width: `${bufPct}%` }} />
+        {wavy && drag === null ? (
+          // A sine wave instead of a straight line, drifting while the music plays.
+          <div className="wavy-fill absolute top-1/2 left-0 h-2.5 -translate-y-1/2 bg-accent" style={{ width: `${pct}%` }} />
+        ) : (
+          <div
+            className={cn(
+              "absolute inset-y-0 left-0 rounded-full transition-colors",
+              drag !== null ? "bg-accent" : "bg-fg group-hover:bg-accent",
+            )}
+            style={{ width: `${pct}%` }}
+          />
+        )}
       </div>
       <div
         className={cn(

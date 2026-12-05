@@ -82,6 +82,7 @@ export default function Library() {
         <Entry to={paths.favorites} name={t.nav.favorites} kind="favorites" tracks={favorites} sub={t.common.tracks(favorites.length)} />
         <Entry to={paths.history} name={t.nav.recentlyPlayed} kind="history" tracks={history} sub={t.common.tracks(history.length)} />
         <Entry to={paths.stats} name={t.stats.title} kind="stats" tracks={[]} sub={t.stats.sub} />
+        <Entry to={paths.replay} name={t.replay.title} kind="stats" tracks={[]} sub={t.replay.sub} />
         <Entry to={paths.bookmarks} name={t.bookmarks.title} kind="bookmarks" tracks={[]} sub={t.bookmarks.count(bookmarks.length)} />
         {downloads.available && (
           <Entry

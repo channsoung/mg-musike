@@ -1,7 +1,7 @@
 import type { Innertube } from "youtubei.js";
 import { isLang, msg, type Lang } from "./i18n.js";
 import { cleanQuery } from "./lyrics.js";
-import { sized, text, toTrack, withClient } from "./search.js";
+import { isExplicit, sized, text, toTrack, withClient } from "./search.js";
 import type { Track } from "./types.js";
 import { ALBUM_ID, HttpError, VIDEO_ID } from "./types.js";
 
@@ -384,6 +384,7 @@ const albumPage = cached(60 * MINUTE, async (key): Promise<AlbumPage> => {
         kind: "song",
         albumId: id,
         ...(trackArtistId(i) ?? artistId ? { artistId: trackArtistId(i) ?? artistId! } : {}),
+        ...(isExplicit(i) ? { explicit: true } : {}),
       }),
     );
   if (!title && !tracks.length) throw new HttpError(404, msg("albumNotFound"));

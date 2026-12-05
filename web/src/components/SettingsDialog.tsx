@@ -7,6 +7,7 @@ import {
   ProhibitIcon,
   SunIcon,
   TranslateIcon,
+  VinylRecordIcon,
   WarningCircleIcon,
   WaveformIcon,
 } from "@phosphor-icons/react";
@@ -16,10 +17,14 @@ import { capabilities, type Channel } from "../lib/api";
 import { cn } from "../lib/format";
 import { CROSSFADES, SKIPS, usePlayer } from "../player/player";
 import { useLibrary } from "../stores/library";
+import { useExplicit } from "../stores/explicit";
+import { COVER_STYLES, useLook, type CoverStyle } from "../stores/look";
 import { useSystem } from "../stores/system";
 import { useUi } from "../stores/ui";
 import { BackupSection } from "./BackupSection";
 import { SyncSection } from "./SyncSection";
+import { ScrobbleSection } from "./ScrobbleSection";
+import { SoundSection } from "./SoundSection";
 import { AccentPicker, LayoutSection, SwitchRow } from "./CustomizeSection";
 import { Modal } from "./Modal";
 
@@ -52,6 +57,33 @@ function Segmented<T extends string>({
         </button>
       ))}
     </div>
+  );
+}
+
+/** The player's cover (as it is, a record, a glow), its rippling progress bar, and explicit songs. */
+function PlayerLookSection() {
+  const t = useT();
+  const cover = useLook((s) => s.cover);
+  const wavy = useLook((s) => s.wavy);
+  const setLook = useLook((s) => s.set);
+  const hideExplicit = useExplicit((s) => s.hide);
+  const setHideExplicit = useExplicit((s) => s.setHide);
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-center gap-1.5 text-xs font-medium text-fg-3">
+        <VinylRecordIcon size={14} /> {t.look.title}
+      </h3>
+      <Segmented
+        label={t.look.cover}
+        value={cover}
+        onChange={(v) => setLook({ cover: v })}
+        options={COVER_STYLES.map((c): [CoverStyle, ReactNode] => [c, t.look.covers[c]])}
+      />
+      <div className="flex flex-col divide-y divide-line rounded-[16px] bg-surface-1 ring-1 ring-line">
+        <SwitchRow label={t.look.wavy} body={t.look.wavyBody} checked={wavy} onChange={(v) => setLook({ wavy: v })} />
+        <SwitchRow label={t.explicit.hide} body={t.explicit.hideBody} checked={hideExplicit} onChange={setHideExplicit} />
+      </div>
+    </section>
   );
 }
 
@@ -235,11 +267,16 @@ export function SettingsDialog() {
           />
         </section>
 
+        <PlayerLookSection />
+
+        <SoundSection />
         <SkipSection />
         <TransitionSection />
         <BlockedSection />
 
         <LayoutSection />
+
+        <ScrobbleSection />
 
         <SyncSection />
 

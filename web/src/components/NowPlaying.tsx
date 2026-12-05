@@ -17,6 +17,7 @@ import { useT } from "../i18n";
 import { cn } from "../lib/format";
 import { nativeVideo, pictureSource } from "../lib/api";
 import { linksOf } from "../lib/links";
+import { useLook } from "../stores/look";
 import { usePicture } from "../stores/picture";
 import { SyncedVideo } from "./SyncedVideo";
 import { paths } from "../lib/routes";
@@ -81,6 +82,8 @@ function Stage({ track, slot, className }: { track: Track; slot: number; classNa
     s.preferVideo ? (s.videoNote ?? (s.statusText === "findingClip" ? s.statusText : null)) : null,
   );
   const showPicture = usePicture((s) => s.show);
+  const look = useLook((s) => s.cover);
+  const playing = usePlayer((s) => s.status === "playing");
   // Android: "Show video" lays a YouTube video's picture over its sound. Songs keep their cover (their video, when
   // they have one, is a different recording that wouldn't line up with the song).
   if (pictureSource && showPicture && track.kind === "video") {
@@ -108,18 +111,34 @@ function Stage({ track, slot, className }: { track: Track; slot: number; classNa
   return (
     <DoubleTapSeek className={cn("mx-auto aspect-square w-full", className)}>
       <img
-        src={track.thumb}
+        src={track.thumb || undefined}
         alt=""
         aria-hidden="true"
-        className="absolute inset-[8%] h-[84%] w-[84%] scale-110 rounded-full object-cover opacity-50 blur-3xl"
+        className={cn(
+          "absolute inset-[8%] h-[84%] w-[84%] scale-110 rounded-full object-cover blur-3xl",
+          look === "glow" ? cn("opacity-80", playing && "cover-glow-live") : "opacity-50",
+        )}
       />
-      <Artwork
-        src={track.art}
-        fallback={track.thumb}
-        alt={t.nowPlaying.coverOf(track.title)}
-        iconSize={48}
-        className="relative size-full rounded-[18px] shadow-[0_24px_60px_rgb(0_0_0/0.45)]"
-      />
+      {look === "vinyl" ? (
+        <div className={cn("vinyl relative size-full rounded-full shadow-[0_24px_60px_rgb(0_0_0/0.5)]", playing && "vinyl-live")}>
+          <Artwork
+            src={track.art}
+            fallback={track.thumb}
+            alt={t.nowPlaying.coverOf(track.title)}
+            iconSize={40}
+            className="absolute inset-[30%] rounded-full ring-4 ring-black/60"
+          />
+          <span aria-hidden="true" className="absolute top-1/2 left-1/2 size-[4%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-bg ring-1 ring-black/50" />
+        </div>
+      ) : (
+        <Artwork
+          src={track.art}
+          fallback={track.thumb}
+          alt={t.nowPlaying.coverOf(track.title)}
+          iconSize={48}
+          className="relative size-full rounded-[18px] shadow-[0_24px_60px_rgb(0_0_0/0.45)]"
+        />
+      )}
       {note && (
         <span className="absolute inset-x-3 bottom-3 flex items-center justify-center gap-2 rounded-full bg-black/65 px-3 py-2 text-center text-[13px] font-medium text-white backdrop-blur-md">
           {note === "findingClip" ? (
@@ -364,7 +383,7 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
           className="fixed inset-0 z-40 flex flex-col overflow-clip bg-bg md:hidden"
         >
           <img
-            src={track.thumb}
+            src={track.thumb || undefined}
             alt=""
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 h-1/2 w-full scale-125 object-cover opacity-25 blur-3xl"

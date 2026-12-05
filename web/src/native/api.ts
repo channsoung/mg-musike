@@ -1,4 +1,4 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import {
@@ -21,10 +21,14 @@ import { audiobooks, popular, topPodcasts } from "../../../server/src/charts";
 import * as library from "../../../server/src/library";
 import { lyricsFor } from "../../../server/src/lyrics";
 import { identify } from "../../../server/src/identify";
+import { lastfm, listenbrainz } from "../../../server/src/scrobble";
+import { readSpotify } from "../../../server/src/spotify";
+import { countClick, searchStations, topStations } from "../../../server/src/stations";
 import { details, findVideoFor, radio, search, suggestions } from "../../../server/src/search";
 import { HttpError, VIDEO_ID } from "../../../server/src/types";
 import { getLang, getT } from "../i18n";
-import { ApiError, type MusikeApi, type SystemInfo } from "../lib/apiTypes";
+import { ApiError, type MusikeApi, type NativeEqualizer, type SystemInfo } from "../lib/apiTypes";
+import type { Station } from "../lib/types";
 import "./android";
 import { localLyrics, localSource, nativeDownloader, savedLoudness } from "./downloads";
 import { media } from "./media";
@@ -96,6 +100,12 @@ export const api: MusikeApi = {
   trackLinks: (t, signal) => call(() => trackLinks(t.id, t.title, t.artist, getLang()), signal),
   youtubePlaylist: (id, music, signal) => call(() => readPlaylist(id, getLang(), music), signal),
   popular: (country) => call(() => popular(country, getLang())),
+  spotifyPlaylist: (kind, id, signal) => call(() => readSpotify(kind, id, getLang()), signal),
+  // The web view only plays secure streams (and plays them directly: there's no server in between here).
+  stations: (country) => call(async () => (await topStations(country)).filter(secure)),
+  searchStations: (q, signal) => call(async () => (await searchStations(q)).filter(secure), signal),
+  lastfm: (c) => call(() => lastfm(c)),
+  listenbrainz: (c) => call(() => listenbrainz(c)),
   podcasts: () => call(() => topPodcasts(getLang())),
   audiobooks: () => call(() => audiobooks(getLang())),
   videoFor: (t) => call(() => findVideoFor(t.id, t.title, t.artist, t.duration)),
@@ -161,6 +171,28 @@ export const streamSource = async (id: string): Promise<string> => {
   return stream.play ?? stream.url;
 };
 
+function secure(s: Station) {
+  return s.url.startsWith("https://");
+}
+
+/** A radio station plays straight from its own stream on the phone. */
+export const stationSource = (station: Station): string => {
+  countClick(station.id);
+  return station.url;
+};
+
+/** Shares a picture (a lyric card) through the system's share sheet. */
+export async function shareImage(name: string, blob: Blob, title: string): Promise<void> {
+  const data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  const { uri } = await Filesystem.writeFile({ path: name, data, directory: Directory.Cache });
+  await Share.share({ title, files: [uri] });
+}
+
 /** Tracks saved for offline playback (native/downloads.ts), by MusikeDownloadPlugin on Android and on the iPhone. */
 export const downloader = nativeDownloader;
 
@@ -176,6 +208,10 @@ export async function saveFile(name: string, text: string) {
 }
 
 export const systemMedia = media;
+
+/** Android: the system equalizer (MusikeEqualizerPlugin.java). The iPhone's native player has none the app can reach. */
+const AndroidEqualizer = registerPlugin<NativeEqualizer>("MusikeEqualizer");
+export const nativeEqualizer: NativeEqualizer | null = Capacitor.getPlatform() === "android" ? AndroidEqualizer : null;
 
 export const capabilities = { video: false, engineSettings: false, retryOnError: true };
 

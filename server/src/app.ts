@@ -11,12 +11,15 @@ import * as library from "./library.js";
 import { fileStorage } from "./libraryFile.js";
 import { lyricsFor } from "./lyrics.js";
 import { details, findVideoFor, radio, search, suggestions } from "./search.js";
-import { proxyStream, serveFile } from "./stream.js";
+import { proxyStation, proxyStream, serveFile } from "./stream.js";
 import { langOf, msg, tr } from "./i18n.js";
 import { presentJob, startJob, systemInfo, type Channel } from "./system.js";
 import { refreshTools, type Tools } from "./tools.js";
 import { HttpError, VIDEO_ID } from "./types.js";
 import { identify } from "./identify.js";
+import { lastfm, listenbrainz, type LastfmCall, type ListenbrainzCall } from "./scrobble.js";
+import { readSpotify, type SpotifyKind } from "./spotify.js";
+import { countClick, searchStations, stationById, topStations } from "./stations.js";
 import { downloadHd, pruneCache, resolveStreams } from "./ytdlp.js";
 
 function videoId(params: unknown): string {
@@ -91,6 +94,35 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
   app.get("/api/podcasts", async (req) => ({ shows: await topPodcasts(langOf(req)) }));
 
   app.get("/api/popular", async (req) => popular(String((req.query as { gl?: string }).gl ?? "ZZ"), langOf(req)));
+
+  app.get("/api/spotify", async (req) => {
+    const { kind, id } = req.query as { kind?: string; id?: string };
+    return readSpotify((kind === "album" ? "album" : "playlist") satisfies SpotifyKind, String(id ?? ""), langOf(req));
+  });
+
+  // Live radio (radio-browser.info)
+
+  app.get("/api/stations", async (req) => ({
+    stations: await topStations(String((req.query as { country?: string }).country ?? "ZZ").toUpperCase()),
+  }));
+
+  app.get("/api/stations/search", async (req) => ({ stations: await searchStations(query((req.query as { q?: string }).q)) }));
+
+  /** A station's sound through this server: the page can then shape it (equalizer) and play http-only stations. */
+  app.get("/api/stations/:sid/stream", async (req, reply) => {
+    const station = await stationById((req.params as { sid: string }).sid);
+    countClick(station.id);
+    return proxyStation(req, reply, station.url);
+  });
+
+  // Scrobbling (Last.fm, ListenBrainz): sent from here so neither service has to accept requests from a page.
+
+  app.post("/api/scrobble/lastfm", async (req) => lastfm((req.body ?? {}) as LastfmCall));
+
+  app.post("/api/scrobble/listenbrainz", async (req, reply) => {
+    await listenbrainz((req.body ?? {}) as ListenbrainzCall);
+    return reply.code(204).send();
+  });
 
   app.post("/api/channels", async (req) => ({ channels: await library.followChannel(req.body) }));
 

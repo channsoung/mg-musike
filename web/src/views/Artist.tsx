@@ -1,4 +1,4 @@
-import { MusicNotesIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { BellRingingIcon, BellSimpleIcon, MusicNotesIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { useLocation, useParams } from "react-router";
 import { AlbumRow } from "../components/AlbumTiles";
@@ -11,6 +11,7 @@ import { useI18n, useT } from "../i18n";
 import { api } from "../lib/api";
 import { paths } from "../lib/routes";
 import { cn } from "../lib/format";
+import { useReleases } from "../stores/releases";
 import type { ArtistPage } from "../lib/types";
 
 /** An artist's greatest hits, ready to pick from. */
@@ -23,6 +24,10 @@ export default function Artist() {
   const page = useRemote<ArtistPage>(`artist:${lang}:${id}`, (signal) => api.artist(id, signal));
   const [fullBio, setFullBio] = useState(false);
   const name = (page.status === "ok" && page.data.name) || (location.state as { name?: string } | null)?.name || t.artist.fallbackName;
+  const following = useReleases((s) => s.artists.some((a) => a.id === id));
+  const follow = useReleases((s) => s.follow);
+  const unfollow = useReleases((s) => s.unfollow);
+  const thumb = page.status === "ok" ? (page.data.albums[0]?.thumb ?? page.data.singles[0]?.thumb ?? page.data.tracks[0]?.thumb ?? "") : "";
 
   return (
     <div className="pb-8">
@@ -39,6 +44,21 @@ export default function Artist() {
         <div className="relative flex min-h-44 flex-col justify-end gap-1 p-5 md:min-h-60 md:p-8">
           <span className="text-xs font-medium text-white/75">{t.artist.label}</span>
           <h1 className="text-[28px] leading-[1.1] font-bold tracking-tight break-words text-white md:text-5xl">{name}</h1>
+          {page.status === "ok" && (
+            <button
+              type="button"
+              onClick={() => (following ? unfollow(id) : follow({ id, name, thumb }))}
+              aria-pressed={following}
+              title={following ? t.releases.unfollow : t.releases.followBody}
+              className={cn(
+                "mt-3 flex h-9 items-center gap-1.5 self-start rounded-full px-4 text-[13px] font-semibold backdrop-blur-md transition-colors",
+                following ? "bg-white/90 text-black" : "bg-white/15 text-white ring-1 ring-white/40 hover:bg-white/25",
+              )}
+            >
+              {following ? <BellRingingIcon size={16} weight="fill" /> : <BellSimpleIcon size={16} />}
+              {following ? t.releases.followingButton : t.releases.follow}
+            </button>
+          )}
         </div>
       </div>
 

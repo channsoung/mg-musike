@@ -237,9 +237,82 @@
   animation: shimmer 1.6s linear infinite;
 }
 
+/* Replay: the bar of the story page being shown fills up while it's on screen. */
+@keyframes replay-progress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+/* Player cover styles (stores/look.ts). */
+.vinyl {
+  background:
+    radial-gradient(circle, transparent 29%, rgb(255 255 255 / 0.06) 29.5%, transparent 30.5%),
+    repeating-radial-gradient(circle, #111 0, #111 1.2%, #1b1b1b 1.6%, #111 2%),
+    #111;
+  animation: vinyl-spin 9s linear infinite;
+  animation-play-state: paused;
+}
+.vinyl::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: conic-gradient(from 30deg, transparent 0 20%, rgb(255 255 255 / 0.08) 25%, transparent 30% 70%, rgb(255 255 255 / 0.06) 75%, transparent 80%);
+  pointer-events: none;
+}
+.vinyl-live {
+  animation-play-state: running;
+}
+@keyframes vinyl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes glow-breathe {
+  0%,
+  100% {
+    transform: scale(1.1);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 0.95;
+  }
+}
+.cover-glow-live {
+  animation: glow-breathe 3.2s ease-in-out infinite;
+}
+
+/* The rippling progress bar: a sine wave cut out of the accent colour, sliding sideways. */
+.wavy-fill {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='10' viewBox='0 0 24 10'%3E%3Cpath d='M0 5 Q6 0 12 5 T24 5' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E")
+    repeat-x left center / 24px 10px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='10' viewBox='0 0 24 10'%3E%3Cpath d='M0 5 Q6 0 12 5 T24 5' fill='none' stroke='black' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E")
+    repeat-x left center / 24px 10px;
+  animation: wave-drift 1.2s linear infinite;
+}
+@keyframes wave-drift {
+  to {
+    -webkit-mask-position: 24px center;
+    mask-position: 24px center;
+  }
+}
+
+/* The equalizer's vertical sliders. */
+.eq-slider {
+  accent-color: var(--accent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .eq-live .eq-bar,
-  .skeleton {
+  .skeleton,
+  .vinyl,
+  .cover-glow-live,
+  .wavy-fill {
     animation: none;
   }
   *,

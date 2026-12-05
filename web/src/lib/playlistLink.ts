@@ -17,3 +17,23 @@ export function playlistFromLink(input: string): { id: string; music: boolean } 
     return null;
   }
 }
+
+/** A Spotify playlist or album link (open.spotify.com/playlist/…, /album/…, also with /intl-xx/ or a spotify: URI). */
+export function spotifyFromLink(input: string): { kind: "playlist" | "album"; id: string } | null {
+  const value = input.trim();
+  const uri = /^spotify:(playlist|album):([A-Za-z0-9]{22})$/.exec(value);
+  if (uri) return { kind: uri[1] as "playlist" | "album", id: uri[2]! };
+  try {
+    const url = new URL(value);
+    if (url.hostname !== "open.spotify.com") return null;
+    const m = /^\/(?:intl-[a-z-]+\/)?(?:embed\/)?(playlist|album)\/([A-Za-z0-9]{22})/.exec(url.pathname);
+    return m ? { kind: m[1] as "playlist" | "album", id: m[2]! } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The first web address in shared text ("Listen to this: https://youtu.be/…"), or the text itself. */
+export function linkInText(text: string): string {
+  return /https?:\/\/\S+/.exec(text)?.[0]?.replace(/[)\].,!?]+$/, "") ?? text.trim();
+}

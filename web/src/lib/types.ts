@@ -16,6 +16,16 @@ export interface Track {
   playedAt?: number;
   /** History entries only: how many times it was played. */
   plays?: number;
+  /** YouTube Music marks the song as explicit (strong language). */
+  explicit?: boolean;
+  /** Set when this is a live radio station rather than a YouTube track (see `stationTrack`). Never saved to the library. */
+  station?: Station;
+}
+
+/** A radio station as something the player can queue: live, so no length; its logo as the cover. */
+export function stationTrack(station: Station): Track {
+  const where = [station.tags.slice(0, 2).join(", "), station.country].filter(Boolean).join(" · ");
+  return { id: station.id, title: station.name, artist: where, duration: 0, thumb: station.favicon, art: station.favicon, kind: "song", station };
 }
 
 /** A song recognised from the microphone (see server/src/identify.ts). */
@@ -233,4 +243,21 @@ export interface ImportedPlaylist {
   author: string;
   tracks: Track[];
   total: number | null;
+}
+
+/** A live internet radio station (server/src/stations.ts, from radio-browser.info). */
+export interface Station {
+  /** Radio Browser's id for it (a UUID). */
+  id: string;
+  name: string;
+  /** Its stream. */
+  url: string;
+  /** Logo, or "" when it has none (or only an http one). */
+  favicon: string;
+  country: string;
+  countryCode: string;
+  tags: string[];
+  codec: string;
+  /** kbit/s, 0 when unknown. */
+  bitrate: number;
 }

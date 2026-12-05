@@ -1,4 +1,4 @@
-import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 /**
  * What the app needs from a backend. The web app and the desktop app talk to the Musike server over HTTP
@@ -67,6 +67,32 @@ export interface SystemMedia {
   onAction(handler: (action: "play" | "pause" | "next" | "previous" | "seek" | "rewind" | "forward" | "toggle", position?: number) => void): void;
 }
 
+/** A Last.fm API call (server/src/scrobble.ts signs it with the listener's secret). */
+export interface LastfmCall {
+  key: string;
+  secret: string;
+  method: "auth.getToken" | "auth.getSession" | "track.updateNowPlaying" | "track.scrobble";
+  params?: Record<string, string>;
+  sk?: string;
+}
+
+/** A listen for ListenBrainz: what's playing now, or one that finished. */
+export interface ListenbrainzCall {
+  token: string;
+  type: "playing_now" | "single";
+  artist: string;
+  title: string;
+  album?: string;
+  duration?: number;
+  at?: number;
+}
+
+/** The phone's own equalizer (the Android app); the page's Web Audio filters are used elsewhere. */
+export interface NativeEqualizer {
+  /** `gains`: dB for each of `bands` (Hz); the phone maps them onto its own bands. */
+  apply(settings: { enabled: boolean; bands: number[]; gains: number[] }): Promise<void>;
+}
+
 export interface MusikeApi {
   search(q: string, type: SearchType, signal?: AbortSignal): Promise<Track[]>;
   suggest(q: string, signal?: AbortSignal): Promise<string[]>;
@@ -85,6 +111,16 @@ export interface MusikeApi {
   trackLinks(t: Track, signal?: AbortSignal): Promise<TrackLinks>;
   /** A YouTube playlist from its id, to import. `music`: it came from a YouTube Music link. */
   youtubePlaylist(id: string, music: boolean, signal?: AbortSignal): Promise<ImportedPlaylist>;
+  /** A public Spotify playlist or album, each song found on YouTube Music, to import. */
+  spotifyPlaylist(kind: "playlist" | "album", id: string, signal?: AbortSignal): Promise<ImportedPlaylist>;
+  /** The most listened live radio stations in a country ("ZZ": the world). */
+  stations(country: string): Promise<Station[]>;
+  /** Radio stations by name or genre. */
+  searchStations(q: string, signal?: AbortSignal): Promise<Station[]>;
+  /** A signed Last.fm call; its JSON answer. */
+  lastfm(call: LastfmCall): Promise<unknown>;
+  /** Sends a listen to ListenBrainz. */
+  listenbrainz(call: ListenbrainzCall): Promise<void>;
   /** What people are listening to: a country's chart of most played music videos ("ZZ": the world). */
   popular(country: string): Promise<Popular>;
   /** The week's most listened podcast shows (YouTube Music's US chart; no other country has one). */

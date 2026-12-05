@@ -1,3 +1,4 @@
+import { useExplicit } from "../stores/explicit";
 import type { Blocked, Track } from "./types";
 
 /**
@@ -33,8 +34,10 @@ export function blockedMatcher(blocked: Blocked[]): (track: Track) => boolean {
   return (track) => keysOf(track).some((k) => keys.has(k));
 }
 
-/** The tracks left once blocked artists and channels are taken out. */
+/** The tracks left once blocked artists and channels are taken out (and explicit songs, when hidden in Settings). */
 export function withoutBlocked(tracks: Track[], blocked: Blocked[]): Track[] {
   const hit = blockedMatcher(blocked);
-  return blocked.length ? tracks.filter((t) => !hit(t)) : tracks;
+  const hideExplicit = useExplicit.getState().hide;
+  if (!blocked.length && !hideExplicit) return tracks;
+  return tracks.filter((t) => !hit(t) && !(hideExplicit && t.explicit));
 }
