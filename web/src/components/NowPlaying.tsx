@@ -32,7 +32,7 @@ import { Description, DescriptionPage } from "./Description";
 import { DoubleTapSeek } from "./DoubleTapSeek";
 import { DownloadButton } from "./DownloadControls";
 import { IconButton } from "./IconButton";
-import { LyricsView } from "./Lyrics";
+import { LyricPreview, LyricsView } from "./Lyrics";
 import { PlayerExtras } from "./PlayerExtras";
 import { QueueList } from "./Queue";
 import { SLOT, VideoSlot } from "./Video";
@@ -121,13 +121,10 @@ function Stage({ track, slot, className }: { track: Track; slot: number; classNa
       />
       {look === "vinyl" ? (
         <div className={cn("vinyl relative size-full rounded-full shadow-[0_24px_60px_rgb(0_0_0/0.5)]", playing && "vinyl-live")}>
-          <Artwork
-            src={track.art}
-            fallback={track.thumb}
-            alt={t.nowPlaying.coverOf(track.title)}
-            iconSize={40}
-            className="absolute inset-[30%] rounded-full ring-4 ring-black/60"
-          />
+          {/* The label: placed by this wrapper, since Artwork's own box is `relative` and would win over `absolute`. */}
+          <span className="absolute inset-[30%] overflow-hidden rounded-full ring-4 ring-black/60">
+            <Artwork src={track.art} fallback={track.thumb} alt={t.nowPlaying.coverOf(track.title)} iconSize={40} className="size-full rounded-full" />
+          </span>
           <span aria-hidden="true" className="absolute top-1/2 left-1/2 size-[4%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-bg ring-1 ring-black/50" />
         </div>
       ) : (
@@ -209,7 +206,7 @@ function TrackHeading({ track, large = false }: { track: Track; large?: boolean 
   );
 }
 
-function PanelBody({ tab, slot }: { tab: PanelTab; slot: number }) {
+function PanelBody({ tab, slot, onTab }: { tab: PanelTab; slot: number; onTab?: (t: PanelTab) => void }) {
   const track = usePlayer(selectCurrent);
   const startRadio = usePlayer((s) => s.startRadio);
   const queue = usePlayer((s) => s.queue);
@@ -225,6 +222,7 @@ function PanelBody({ tab, slot }: { tab: PanelTab; slot: number }) {
   return (
     <div className="flex flex-col gap-5 px-1 pb-4">
       <Stage track={track} slot={slot} />
+      {onTab && <LyricPreview track={track} onOpen={() => onTab("lyrics")} className="-my-2 px-1" />}
       <TrackHeading track={track} />
       <ModeSwitch />
       <PlayerExtras />
@@ -297,7 +295,7 @@ export function SidePanel() {
           </IconButton>
         </div>
         <div className="scroll-area flex-1 overflow-y-auto px-2">
-          <PanelBody tab={tab} slot={SLOT.panel} />
+          <PanelBody tab={tab} slot={SLOT.panel} onTab={openPanel} />
         </div>
       </div>
     </aside>
@@ -342,7 +340,7 @@ export function PanelDrawer() {
                 </IconButton>
               </div>
               <div className="scroll-area flex-1 overflow-y-auto px-2">
-                <PanelBody tab={tab} slot={SLOT.panel} />
+                <PanelBody tab={tab} slot={SLOT.panel} onTab={openPanel} />
               </div>
             </div>
           </motion.aside>
@@ -442,6 +440,7 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
                   <Stage track={track} slot={SLOT.sheet} className="max-w-[min(100%,46dvh)]" />
                 </div>
                 <div className="flex flex-col gap-4">
+                  <LyricPreview track={track} onOpen={() => setView("lyrics")} className="-mb-2" />
                   <TrackHeading track={track} large />
                   <Scrubber touch />
                   <Transport big />

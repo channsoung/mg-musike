@@ -276,6 +276,16 @@ html[data-motion="calm"] *::after {
   --on: var(--fg-2);
   --off: color-mix(in srgb, var(--fg-2) 35%, transparent);
 }
+/* The sung line under the player's cover comes in from below. */
+@keyframes lyric-preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.lyric-preview-in {
+  animation: lyric-preview-in 0.28s ease-out;
+}
 /* An instrumental break: three dots that fill one after another until the singing comes back. */
 .lyric-dot {
   opacity: calc(0.25 + 0.75 * clamp(0, var(--p, 0) * 3 - var(--i), 1));

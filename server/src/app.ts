@@ -11,6 +11,7 @@ import * as library from "./library.js";
 import { fileStorage } from "./libraryFile.js";
 import { lyricsFor } from "./lyrics.js";
 import { romanizeLines, translateLines } from "./translate.js";
+import { videoLyricsShift } from "./lyricSync.js";
 import { details, findVideoFor, radio, search, suggestions } from "./search.js";
 import { proxyStation, proxyStream, serveFile } from "./stream.js";
 import { chorusStart } from "./chorus.js";
@@ -145,6 +146,16 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
       langOf(req),
     );
     return { lyrics };
+  });
+
+  /** Seconds to add to a song's lyric times so they follow the music video `video` (its intro), from its captions. */
+  app.post("/api/lyrics/shift", async (req, reply) => {
+    const { video, lines, song, length } = (req.body ?? {}) as { video?: unknown; lines?: unknown; song?: unknown; length?: unknown };
+    if (typeof video !== "string" || !Array.isArray(lines)) return reply.code(400).send({ error: "video" });
+    const timed = lines
+      .filter((l): l is { time: number; text: string } => !!l && typeof l.time === "number" && typeof l.text === "string")
+      .map((l) => ({ time: l.time, text: l.text.slice(0, 300) }));
+    return { shift: await videoLyricsShift(video, timed, { song: Number(song) || 0, video: Number(length) || 0 }) };
   });
 
   /** Lyric lines translated into `to`, or (romanize) written in Latin letters. */

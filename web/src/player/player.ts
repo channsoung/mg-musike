@@ -37,6 +37,8 @@ interface PlayerState {
   statusText: StatusNote | null;
   /** Which media element is driving playback right now. */
   mediaKind: Kind;
+  /** The YouTube id being streamed: the track's own, or in Video mode its music video's ("" for radio). */
+  mediaId: string;
   /** Set when Video mode is on but the current song has no music video on YouTube. */
   videoNote: "noClip" | null;
   /** Intrinsic width/height of the current video, so vertical videos get a vertical stage. */
@@ -382,6 +384,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
         status: "loading",
         statusText: "findingClip",
         videoNote: null,
+        mediaId: "",
         position: opts.startAt ?? 0,
         duration: track.duration,
         buffered: 0,
@@ -408,6 +411,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     set({
       index,
       mediaKind: kind,
+      mediaId: track.station ? "" : mediaIdFor(track, kind),
       status: autoplay ? "loading" : "paused",
       // Video may need a server-side download first (HD, or videos without a combined SD stream).
       statusText: kind === "video" ? (s.quality === "hd" ? "preparingHd" : "loadingVideo") : null,
@@ -616,6 +620,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     status: saved.queue?.length ? "paused" : "idle",
     statusText: null,
     mediaKind: "audio",
+    mediaId: "",
     videoNote: null,
     videoAspect: 16 / 9,
     position: saved.position ?? 0,

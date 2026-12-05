@@ -144,6 +144,8 @@ export interface MusikeApi {
   videoFor(t: Track): Promise<Track | null>;
   /** The track's lyrics, synced where a source has them; null when none has any. */
   lyrics(t: Track, signal?: AbortSignal): Promise<Lyrics | null>;
+  /** Seconds to add to a song's lyric times so they follow the music video `video` (0 when they already do). */
+  lyricsShift(video: string, lines: { time: number; text: string }[], song: number, length: number, signal?: AbortSignal): Promise<number>;
   /** Lyric lines in the language `to`, one per line ("" where nothing changes). */
   translateLyrics(lines: string[], to: string, signal?: AbortSignal): Promise<LyricsTranslation>;
   /** Lyric lines written in Latin letters as they're said. */

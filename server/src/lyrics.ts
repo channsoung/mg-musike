@@ -274,7 +274,12 @@ export function cleanQuery(q: LyricsQuery): { title: string; artist: string } {
     artist = dash[1].trim();
     title = dash[2].trim();
   }
-  title = title.replace(/\s*\b(ft|feat)\.?\s.*$/i, "").replace(/["“”]/g, "").trim();
+  // "(feat. X)" or "[ft. X]" goes whole, brackets and all; a bare "feat. X" at the end too.
+  title = title
+    .replace(/\s*[([](?:ft|feat|featuring)\.?\s[^)\]]*[)\]]/gi, "")
+    .replace(/\s*\b(ft|feat|featuring)\.?\s.*$/i, "")
+    .replace(/["“”]/g, "")
+    .trim();
   return { title, artist };
 }
 

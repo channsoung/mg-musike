@@ -85,6 +85,8 @@ export const api: MusikeApi = {
       `/api/lyrics/${t.id}?${new URLSearchParams({ title: t.title, artist: t.artist, album: t.album ?? "", duration: String(t.duration || 0) })}`,
       { signal },
     ).then((r) => r.lyrics),
+  lyricsShift: (video: string, lines: { time: number; text: string }[], song: number, length: number, signal?: AbortSignal) =>
+    request<{ shift: number }>("/api/lyrics/shift", { method: "POST", json: { video, lines, song, length }, signal }).then((r) => r.shift),
   translateLyrics: (lines: string[], to: string, signal?: AbortSignal) =>
     request<LyricsTranslation>("/api/lyrics/translate", { method: "POST", json: { lines, to }, signal }),
   romanizeLyrics: (lines: string[], signal?: AbortSignal) =>

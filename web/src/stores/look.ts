@@ -44,6 +44,8 @@ export interface Look {
   lyricRomanize: boolean;
   /** The language to translate into; "" for the app's language. */
   lyricTranslateTo: string;
+  /** The line being sung shown under the player's cover. */
+  lyricPreview: boolean;
 }
 
 const DEFAULTS: Look = {
@@ -61,6 +63,7 @@ const DEFAULTS: Look = {
   lyricTranslate: false,
   lyricRomanize: false,
   lyricTranslateTo: "",
+  lyricPreview: true,
 };
 
 function pick<T extends string>(list: readonly T[], v: unknown, fallback: T): T {
@@ -71,7 +74,7 @@ function read(): Look {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, unknown>;
     const out: Look = { ...DEFAULTS };
-    for (const k of ["wavy", "tint", "black", "calm", "haptics", "lyricGlow", "lyricBlur", "lyricWords", "lyricTranslate", "lyricRomanize"] as const) if (typeof v[k] === "boolean") out[k] = v[k];
+    for (const k of ["wavy", "tint", "black", "calm", "haptics", "lyricGlow", "lyricBlur", "lyricWords", "lyricTranslate", "lyricRomanize", "lyricPreview"] as const) if (typeof v[k] === "boolean") out[k] = v[k];
     out.cover = pick(COVER_STYLES, v.cover, DEFAULTS.cover);
     out.lyricSize = pick(LYRIC_SIZES, v.lyricSize, DEFAULTS.lyricSize);
     out.lyricAlign = pick(LYRIC_ALIGNS, v.lyricAlign, DEFAULTS.lyricAlign);

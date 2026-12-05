@@ -113,6 +113,7 @@ function LyricsLookSection() {
   const glow = useLook((s) => s.lyricGlow);
   const blur = useLook((s) => s.lyricBlur);
   const words = useLook((s) => s.lyricWords);
+  const preview = useLook((s) => s.lyricPreview);
   const to = useLook((s) => s.lyricTranslateTo);
   const lang = useI18n((s) => s.lang);
   const setLook = useLook((s) => s.set);
@@ -145,6 +146,7 @@ function LyricsLookSection() {
         <SwitchRow label={t.look.lyricGlow} body={t.look.lyricGlowBody} checked={glow} onChange={(v) => setLook({ lyricGlow: v })} />
         <SwitchRow label={t.look.lyricBlur} body={t.look.lyricBlurBody} checked={blur} onChange={(v) => setLook({ lyricBlur: v })} />
         <SwitchRow label={t.look.lyricWords} body={t.look.lyricWordsBody} checked={words} onChange={(v) => setLook({ lyricWords: v })} />
+        <SwitchRow label={t.look.lyricPreview} body={t.look.lyricPreviewBody} checked={preview} onChange={(v) => setLook({ lyricPreview: v })} />
         <label className="flex items-center justify-between gap-3 px-4 py-3">
           <span className="text-sm font-medium">{t.look.translateTo}</span>
           <select

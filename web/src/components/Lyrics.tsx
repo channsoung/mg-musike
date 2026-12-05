@@ -23,7 +23,7 @@ type State = { status: "loading" } | { status: "ok"; lyrics: Lyrics | null } | {
 // Lyrics already fetched in this session, so reopening the view or the panel is instant.
 const memo = new Map<string, Lyrics | null>();
 
-function useLyrics(track: Track): State {
+export function useLyrics(track: Track): State {
   const [state, setState] = useState<State>(() =>
     memo.has(track.id) || track.station ? { status: "ok", lyrics: memo.get(track.id) ?? null } : { status: "loading" },
   );
@@ -80,11 +80,41 @@ function needsRomanizing(texts: string[]): boolean {
 
 // ------------------------------------------------------------------- timing
 
+const shifts = new Map<string, number>();
+
+/**
+ * Seconds the lyrics run behind what's playing: a music video (a YouTube video, or a song in Video mode) usually
+ * has an intro the album recording doesn't, so the lines are moved by what the video's captions show (see
+ * server/src/lyricSync.ts). 0 for songs played as songs, and while it isn't known.
+ */
+export function useShift(track: Track, lines: LyricLine[] | null): number {
+  const mediaId = usePlayer((s) => s.mediaId);
+  const video = lines?.length && mediaId && (track.kind === "video" || mediaId !== track.id) ? mediaId : "";
+  const key = video ? `${video}:${track.id}:${lines!.length}` : "";
+  const [shift, setShift] = useState(() => (key ? (shifts.get(key) ?? 0) : 0));
+  useEffect(() => {
+    if (!key || !lines) return setShift(0);
+    if (shifts.has(key)) return setShift(shifts.get(key)!);
+    setShift(0);
+    const ctrl = new AbortController();
+    const length = usePlayer.getState().duration;
+    api
+      .lyricsShift(video, lines.filter((l) => l.text.trim()).map((l) => ({ time: l.time, text: l.text })), track.kind === "video" ? 0 : track.duration, length, ctrl.signal)
+      .then((s) => {
+        shifts.set(key, s);
+        setShift(s);
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [key]);
+  return shift;
+}
+
 /**
  * The song's position, smooth: the player reports it a few times a second, so between reports it runs on with the
  * clock while playing (karaoke needs every frame). Never more than a second and a half past the last report.
  */
-function useClock(): () => number {
+export function useClock(): () => number {
   const last = useRef({ position: usePlayer.getState().position, at: performance.now() });
   useEffect(
     () =>
@@ -102,7 +132,7 @@ function useClock(): () => number {
 }
 
 /** A row of the synced view: a sung line, or an instrumental break between two. */
-type Row = { kind: "line"; line: LyricLine; index: number; time: number } | { kind: "break"; time: number; end: number };
+export type Row = { kind: "line"; line: LyricLine; index: number; time: number } | { kind: "break"; time: number; end: number };
 
 /** When a line's singing ends, as far as the lyrics say (undefined when they only time its start). */
 function sungUntil(line: LyricLine): number | undefined {
@@ -110,7 +140,7 @@ function sungUntil(line: LyricLine): number | undefined {
   return ends.length ? Math.max(...ends) : undefined;
 }
 
-function rowsOf(lines: LyricLine[]): Row[] {
+export function rowsOf(lines: LyricLine[]): Row[] {
   const rows: Row[] = [];
   const first = lines.find((l) => l.text.trim());
   if (first && first.time > BREAK) rows.push({ kind: "break", time: 0, end: first.time });
@@ -129,7 +159,7 @@ function rowsOf(lines: LyricLine[]): Row[] {
 }
 
 /** Index of the row being sung at `t`, or -1 before the first one. */
-function rowAt(rows: Row[], t: number): number {
+export function rowAt(rows: Row[], t: number): number {
   let lo = 0;
   let hi = rows.length - 1;
   let found = -1;
@@ -146,7 +176,7 @@ function rowAt(rows: Row[], t: number): number {
 }
 
 /** Fills the words (and break dots) in `el` to where the song is: --p from 0 to 1 on each. */
-function paint(el: HTMLElement, t: number) {
+export function paint(el: HTMLElement, t: number) {
   for (const w of el.querySelectorAll<HTMLElement>("[data-s]")) {
     const s = Number(w.dataset.s);
     const e = Number(w.dataset.e);
@@ -157,7 +187,7 @@ function paint(el: HTMLElement, t: number) {
 }
 
 /** A line's words as karaoke spans (filled by paint while the line is sung). */
-function Words({ words }: { words: LyricWord[] }) {
+export function Words({ words }: { words: LyricWord[] }) {
   return (
     <>
       {words.map((w, i) => (
@@ -207,6 +237,7 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
 
   const lyrics = state.status === "ok" ? state.lyrics : null;
   const lines = lyrics?.synced ?? null;
+  const shift = useShift(track, lines);
   const rows = useMemo(() => (lines ? rowsOf(lines) : []), [lines]);
   // Nothing to translate until the lyrics are here.
   const texts = useMemo(() => (lines ? lines.map((l) => l.text) : lyrics?.plain ? lyrics.plain.split(/\r?\n/) : []), [lines, lyrics]);
@@ -224,7 +255,7 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
     if (!rows.length) return;
     let frame = 0;
     const tick = () => {
-      const now = clock();
+      const now = clock() - shift;
       const at = rowAt(rows, now);
       if (at !== activeRef.current) {
         activeRef.current = at;
@@ -236,7 +267,7 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [rows, clock]);
+  }, [rows, clock, shift]);
 
   // Scrolling by hand (finger, wheel, keys) pauses following for a few seconds.
   useEffect(() => {
@@ -327,6 +358,7 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
           {t.nowPlaying.lyricsFrom(lyrics.source)}
           {lyrics.timing === "word" && ` · ${t.nowPlaying.wordSynced}`}
         </p>
+        {shift !== 0 && <p>{t.nowPlaying.syncedToVideo}</p>}
       </div>
       <button
         type="button"
@@ -400,7 +432,7 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
                   type="button"
                   onClick={() => {
                     handsOffUntil.current = 0;
-                    seek(line.time);
+                    seek(line.time + shift);
                   }}
                   aria-label={t.nowPlaying.seekToLine(line.text)}
                   aria-current={on ? "true" : undefined}
@@ -452,6 +484,72 @@ function Chip({ on, busy, failed, onClick, children }: { on: boolean; busy: bool
       )}
     >
       {children}
+    </button>
+  );
+}
+
+/**
+ * The line being sung, under the player's cover: lit word by word where the lyrics time words, the whole line where
+ * they time lines, three dots through an instrumental break. Tapping it opens the full lyrics. Settings → Lyrics can
+ * turn it off.
+ */
+export function LyricPreview({ track, onOpen, className }: { track: Track; onOpen: () => void; className?: string }) {
+  const on = useLook((s) => s.lyricPreview);
+  if (!on || track.station) return null;
+  return <SungLine track={track} onOpen={onOpen} className={className} />;
+}
+
+function SungLine({ track, onOpen, className }: { track: Track; onOpen: () => void; className?: string }) {
+  const t = useT();
+  const state = useLyrics(track);
+  const karaoke = useLook((s) => s.lyricWords);
+  const clock = useClock();
+  const lines = state.status === "ok" ? (state.lyrics?.synced ?? null) : null;
+  const shift = useShift(track, lines);
+  const rows = useMemo(() => (lines ? rowsOf(lines) : []), [lines]);
+  const box = useRef<HTMLButtonElement>(null);
+  const [active, setActive] = useState(-1);
+  const activeRef = useRef(-1);
+
+  useEffect(() => {
+    if (!rows.length) return;
+    let frame = 0;
+    const tick = () => {
+      const now = clock() - shift;
+      const at = rowAt(rows, now);
+      if (at !== activeRef.current) {
+        activeRef.current = at;
+        setActive(at);
+      }
+      if (box.current) paint(box.current, now);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [rows, clock, shift]);
+
+  if (!lines) return null;
+  const row = rows[active];
+  return (
+    <button
+      ref={box}
+      type="button"
+      onClick={onOpen}
+      aria-label={t.nowPlaying.showLyrics}
+      // Room for two lines, so a long one wraps instead of hiding its end; a short one sits by the title.
+      className={cn("flex h-[2.6em] w-full min-w-0 items-end text-left text-[15px] font-semibold leading-[1.3]", className)}
+    >
+      {row?.kind === "line" ? (
+        <span key={active} className="lyric-preview-in line-clamp-2 min-w-0 text-fg">
+          {karaoke && row.line.words?.length ? <Words words={row.line.words} /> : row.line.text}
+        </span>
+      ) : row?.kind === "break" ? (
+        <span key={active} className="lyric-preview-in flex gap-1.5 pb-1.5" data-s={row.time} data-e={row.end}>
+          {[0, 1, 2].map((d) => (
+            <span key={d} className="lyric-dot size-1.5 rounded-full bg-fg" style={{ "--i": d } as CSSProperties} />
+          ))}
+        </span>
+      ) : null}
     </button>
   );
 }
