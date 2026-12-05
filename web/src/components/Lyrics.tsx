@@ -1,11 +1,23 @@
-import { MicrophoneStageIcon, QuotesIcon, RadioIcon, TextAaIcon, TranslateIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  ArrowCounterClockwiseIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
+  MicrophoneStageIcon,
+  QuotesIcon,
+  RadioIcon,
+  TextAaIcon,
+  TimerIcon,
+  TranslateIcon,
+  WarningCircleIcon,
+} from "@phosphor-icons/react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getLang, useT } from "../i18n";
 import { api } from "../lib/api";
 import { cn } from "../lib/format";
 import type { LyricLine, LyricWord, Lyrics, Track } from "../lib/types";
 import { selectCurrent, speedKind, usePlayer } from "../player/player";
 import { useLook } from "../stores/look";
+import { OFFSET_STEP, useLyricOffsets } from "../stores/lyricOffsets";
 import { LyricCardDialog } from "./LyricCard";
 
 /** Line sizes for Settings → Lyrics text size: [panel, full screen]. */
@@ -72,6 +84,12 @@ function useExtra(kind: "translate" | "romanize", on: boolean, key: string, text
   return state;
 }
 
+/** Chinese (Han characters, no Japanese kana or Korean): its romanization is pinyin. */
+function isChinese(texts: string[]): boolean {
+  const all = texts.join("");
+  return /\p{Script=Han}/u.test(all) && !/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(all);
+}
+
 /** Whether any letter is outside the Latin alphabet (worth romanizing). */
 function needsRomanizing(texts: string[]): boolean {
   for (const text of texts) for (const c of text) if (/\p{L}/u.test(c) && !/\p{Script=Latin}/u.test(c)) return true;
@@ -83,7 +101,8 @@ function needsRomanizing(texts: string[]): boolean {
 const shifts = new Map<string, number>();
 
 /**
- * Seconds the lyrics run behind what's playing: a music video (a YouTube video, or a song in Video mode) usually
+ * Seconds the lyrics run behind what's playing, the listener's own adjustment for the song included (see
+ * stores/lyricOffsets.ts) on top of the automatic one: a music video (a YouTube video, or a song in Video mode) usually
  * has an intro the album recording doesn't, so the lines are moved by what the video's captions show (see
  * server/src/lyricSync.ts). 0 for songs played as songs, and while it isn't known.
  */
@@ -107,7 +126,8 @@ export function useShift(track: Track, lines: LyricLine[] | null): number {
       .catch(() => {});
     return () => ctrl.abort();
   }, [key]);
-  return shift;
+  const manual = useLyricOffsets((s) => s.offsets[track.id] ?? 0);
+  return shift + manual;
 }
 
 /**
@@ -129,6 +149,30 @@ export function useClock(): () => number {
     const rate = s.speeds[speedKind(selectCurrent(s))] || 1;
     return last.current.position + Math.min(1.5, (performance.now() - last.current.at) / 1000) * rate;
   }, []);
+}
+
+/**
+ * Runs `tick` on every frame while the song plays, and once on pause, seek or a change of `deps`; no frames while
+ * paused (the lyrics view and the line under the cover stay open for long stretches).
+ */
+function useFrames(on: boolean, tick: () => void, deps: unknown[]) {
+  useEffect(() => {
+    if (!on) return;
+    let frame = 0;
+    const run = () => {
+      tick();
+      frame = usePlayer.getState().status === "playing" ? requestAnimationFrame(run) : 0;
+    };
+    run();
+    const stop = usePlayer.subscribe((s, prev) => {
+      if (!frame && (s.status !== prev.status || s.position !== prev.position)) run();
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      stop();
+    };
+    // `tick` is made fresh each render from `deps`.
+  }, [on, ...deps]);
 }
 
 /** A row of the synced view: a sung line, or an instrumental break between two. */
@@ -242,6 +286,8 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
   // Nothing to translate until the lyrics are here.
   const texts = useMemo(() => (lines ? lines.map((l) => l.text) : lyrics?.plain ? lyrics.plain.split(/\r?\n/) : []), [lines, lyrics]);
   const canRomanize = useMemo(() => needsRomanizing(texts), [texts]);
+  const pinyin = useMemo(() => canRomanize && isChinese(texts), [canRomanize, texts]);
+  const [timing, setTiming] = useState(false);
   const translated = useExtra("translate", translate, track.id, texts, translateTo);
   const romanized = useExtra("romanize", romanize && canRomanize, track.id, texts, "");
   const tr = translated.status === "ok" ? translated.lines : null;
@@ -250,24 +296,22 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
   const [active, setActive] = useState(-1);
   const activeRef = useRef(-1);
 
-  // Every frame: which row is sung, and how far into its words the song is.
-  useEffect(() => {
-    if (!rows.length) return;
-    let frame = 0;
-    const tick = () => {
-      const now = clock() - shift;
-      const at = rowAt(rows, now);
-      if (at !== activeRef.current) {
-        activeRef.current = at;
-        setActive(at);
-      }
-      const li = at >= 0 ? (list.current?.children[at] as HTMLElement | undefined) : undefined;
-      if (li) paint(li, now);
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+  // Every frame while playing: which row is sung, and how far into its words the song is.
+  useFrames(rows.length > 0, () => {
+    const now = clock() - shift;
+    const at = rowAt(rows, now);
+    if (at !== activeRef.current) {
+      activeRef.current = at;
+      setActive(at);
+    }
+    const li = at >= 0 ? (list.current?.children[at] as HTMLElement | undefined) : undefined;
+    if (li) paint(li, now);
   }, [rows, clock, shift]);
+  // A new line shown while paused gets its words filled to where the song is.
+  useLayoutEffect(() => {
+    const li = active >= 0 ? (list.current?.children[active] as HTMLElement | undefined) : undefined;
+    if (li) paint(li, clock() - shift);
+  }, [active, karaoke]);
 
   // Scrolling by hand (finger, wheel, keys) pauses following for a few seconds.
   useEffect(() => {
@@ -340,10 +384,16 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
         </Chip>
         {canRomanize && (
           <Chip on={romanize} busy={romanized.status === "loading"} failed={romanized.status === "error"} onClick={() => setLook({ lyricRomanize: !romanize })}>
-            <TextAaIcon size={14} weight={romanize ? "bold" : "regular"} /> {t.nowPlaying.romanize}
+            <TextAaIcon size={14} weight={romanize ? "bold" : "regular"} /> {pinyin ? t.nowPlaying.pinyin : t.nowPlaying.romanize}
+          </Chip>
+        )}
+        {lines && (
+          <Chip on={timing} busy={false} failed={false} onClick={() => setTiming(!timing)}>
+            <TimerIcon size={14} weight={timing ? "fill" : "regular"} /> {t.nowPlaying.timing}
           </Chip>
         )}
       </div>
+      {timing && lines && <TimingBar id={track.id} />}
     </div>
   );
 
@@ -470,6 +520,35 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
   );
 }
 
+/** Earlier / later by half a second for this song, and back to the lyrics' own timing. */
+function TimingBar({ id }: { id: string }) {
+  const t = useT();
+  const offset = useLyricOffsets((s) => s.offsets[id] ?? 0);
+  const nudge = useLyricOffsets((s) => s.nudge);
+  const reset = useLyricOffsets((s) => s.reset);
+  const button = "grid size-8 place-items-center rounded-full text-fg-2 transition-colors hover:bg-surface-4 hover:text-fg active:scale-95";
+  return (
+    <div className="flex justify-end px-1 pt-1.5">
+      <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-surface-3/90 p-1 shadow-sm backdrop-blur-md" role="group" aria-label={t.nowPlaying.timing}>
+        <button type="button" className={button} onClick={() => nudge(id, -OFFSET_STEP)} aria-label={t.nowPlaying.earlier} title={t.nowPlaying.earlier}>
+          <CaretLeftIcon size={16} weight="bold" />
+        </button>
+        <span className="min-w-[4.5em] text-center text-xs font-semibold tabular-nums" aria-live="polite">
+          {offset === 0 ? t.nowPlaying.inSync : t.nowPlaying.offsetBy(offset)}
+        </span>
+        <button type="button" className={button} onClick={() => nudge(id, OFFSET_STEP)} aria-label={t.nowPlaying.later} title={t.nowPlaying.later}>
+          <CaretRightIcon size={16} weight="bold" />
+        </button>
+        {offset !== 0 && (
+          <button type="button" className={button} onClick={() => reset(id)} aria-label={t.nowPlaying.resetTiming} title={t.nowPlaying.resetTiming}>
+            <ArrowCounterClockwiseIcon size={15} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Chip({ on, busy, failed, onClick, children }: { on: boolean; busy: boolean; failed: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
@@ -511,22 +590,18 @@ function SungLine({ track, onOpen, className }: { track: Track; onOpen: () => vo
   const [active, setActive] = useState(-1);
   const activeRef = useRef(-1);
 
-  useEffect(() => {
-    if (!rows.length) return;
-    let frame = 0;
-    const tick = () => {
-      const now = clock() - shift;
-      const at = rowAt(rows, now);
-      if (at !== activeRef.current) {
-        activeRef.current = at;
-        setActive(at);
-      }
-      if (box.current) paint(box.current, now);
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+  useFrames(rows.length > 0, () => {
+    const now = clock() - shift;
+    const at = rowAt(rows, now);
+    if (at !== activeRef.current) {
+      activeRef.current = at;
+      setActive(at);
+    }
+    if (box.current) paint(box.current, now);
   }, [rows, clock, shift]);
+  useLayoutEffect(() => {
+    if (box.current) paint(box.current, clock() - shift);
+  }, [active]);
 
   if (!lines) return null;
   const row = rows[active];

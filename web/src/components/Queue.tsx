@@ -19,6 +19,9 @@ function keysFor(tracks: Track[]): string[] {
   });
 }
 
+/** Upcoming tracks shown before "Show all". */
+const SHOWN = 60;
+
 /** One row of Up Next that can be dragged by its handle to a new place. */
 function UpcomingRow({ value, track, onPlay, onRemove, onDrop }: { value: string; track: Track; onPlay: () => void; onRemove: () => void; onDrop: () => void }) {
   const t = useT();
@@ -47,7 +50,7 @@ function UpcomingRow({ value, track, onPlay, onRemove, onDrop }: { value: string
       </span>
       <Artwork src={track.thumb} className="pointer-events-none size-10 rounded-[8px]" />
       <div className="pointer-events-none min-w-0 flex-1">
-        <Marquee text={track.title} className="text-sm font-medium text-fg" />
+        <Marquee text={track.title} active={false} className="text-sm font-medium text-fg" />
         <p className="truncate text-xs text-fg-2">{track.artist}</p>
       </div>
       <span className="pointer-events-none font-mono text-xs text-fg-3 tabular-nums group-hover:hidden max-md:hidden">
@@ -86,6 +89,9 @@ export function QueueList({ compact = false }: { compact?: boolean }) {
   }, [upcoming]);
   // The order shown while dragging; given to the player when the row is dropped.
   const [order, setOrder] = useState<string[]>(() => [...byKey.keys()]);
+  // A long queue (a whole playlist) shows its next tracks first: every row is a draggable item, heavy by the hundred.
+  const [showAll, setShowAll] = useState(false);
+  const visible = showAll ? order : order.slice(0, SHOWN);
   useEffect(() => setOrder([...byKey.keys()]), [byKey]);
 
   if (!current) {
@@ -159,8 +165,8 @@ export function QueueList({ compact = false }: { compact?: boolean }) {
           )}
         </div>
         {upcoming.length ? (
-          <Reorder.Group axis="y" values={order} onReorder={setOrder} as="ul">
-            {order.map((key) => {
+          <Reorder.Group axis="y" values={visible} onReorder={(v) => setOrder(showAll ? v : [...v, ...order.slice(SHOWN)])} as="ul">
+            {visible.map((key) => {
               const track = byKey.get(key);
               if (!track) return null;
               const at = () => index + 1 + upcoming.indexOf(track);
@@ -176,7 +182,17 @@ export function QueueList({ compact = false }: { compact?: boolean }) {
               );
             })}
           </Reorder.Group>
-        ) : (
+        ) : null}
+        {upcoming.length > 0 && !showAll && order.length > SHOWN && (
+          <button
+            type="button"
+            onClick={() => setShowAll(true)}
+            className="mx-2 mt-1 h-10 rounded-full bg-surface-3 px-4 text-sm font-medium text-fg-2 transition-colors hover:text-fg"
+          >
+            {t.queue.showAll(order.length)}
+          </button>
+        )}
+        {upcoming.length ? null : (
           <p className="px-2 text-sm text-fg-2">
             {t.queue.nothingQueued} {autoRadio ? t.queue.radioContinues : ""}
           </p>

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
-import { supabase } from "../lib/supabase";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Library } from "../lib/types";
 import { isLang, useI18n } from "../i18n";
 import { usePlayer, type Speeds } from "../player/player";
@@ -24,6 +24,8 @@ import { useUi } from "./ui";
 const SEEN_KEY = "musike:sync-seen";
 /** Set when the library changes here, cleared once that's uploaded. */
 const DIRTY_KEY = "musike:sync-dirty";
+/** Where Supabase keeps the sign-in (lib/supabase.ts storageKey). */
+const AUTH_KEY = "musike:auth";
 const PUSH_AFTER = 8000;
 const PULL_AT_MOST_EVERY = 30_000;
 
@@ -136,8 +138,21 @@ let pushTimer: ReturnType<typeof setTimeout> | undefined;
 let lastPull = 0;
 
 export const useSync = create<SyncState>((set, get) => {
+  // Supabase (about 200 kB) loads only when sync is used: at start when this device is signed in, else on sign-in.
+  let loading: Promise<SupabaseClient> | null = null;
+  function client(): Promise<SupabaseClient> {
+    loading ??= import("../lib/supabase").then(({ supabase }) => {
+      supabase.auth.onAuthStateChange((_event, session) => {
+        const email = session?.user.email ?? null;
+        if (email !== get().email) set({ email, status: email ? get().status === "signedOut" ? "idle" : get().status : "signedOut" });
+      });
+      return supabase;
+    });
+    return loading;
+  }
+
   async function userId(): Promise<string | null> {
-    const { data } = await supabase.auth.getSession();
+    const { data } = await (await client()).auth.getSession();
     return data.session?.user.id ?? null;
   }
 
@@ -146,13 +161,15 @@ export const useSync = create<SyncState>((set, get) => {
       again = true;
       return;
     }
+    // Signed out: nothing to sync, and no reason to load Supabase.
+    if (get().status === "signedOut" && !read(AUTH_KEY)) return;
     const uid = await userId();
     if (!uid) return;
     running = true;
     lastPull = Date.now();
     set({ status: "syncing", error: null });
     try {
-      const { data: row, error } = await supabase.from("libraries").select("data, updated_at").eq("user_id", uid).maybeSingle();
+      const { data: row, error } = await (await client()).from("libraries").select("data, updated_at").eq("user_id", uid).maybeSingle();
       if (error) throw error;
       const seen = read(SEEN_KEY);
       const dirty = read(DIRTY_KEY) === "1";
@@ -188,7 +205,7 @@ export const useSync = create<SyncState>((set, get) => {
         write(DIRTY_KEY, null);
         const library = await api.library();
         const data = { ...library, settings: currentSettings(), settingsAt: Number(read(SETTINGS_AT_KEY) ?? 0) };
-        const { data: saved, error: saveError } = await supabase
+        const { data: saved, error: saveError } = await (await client())
           .from("libraries")
           .upsert({ user_id: uid, data })
           .select("updated_at")
@@ -272,25 +289,23 @@ export const useSync = create<SyncState>((set, get) => {
     syncedAt: null,
 
     init: async () => {
-      supabase.auth.onAuthStateChange((_event, session) => {
-        const email = session?.user.email ?? null;
-        if (email !== get().email) set({ email, status: email ? get().status === "signedOut" ? "idle" : get().status : "signedOut" });
-      });
-      const { data } = await supabase.auth.getSession();
+      // Never signed in on this device (no saved session): nothing to load.
+      if (!read(AUTH_KEY)) return set({ email: null, status: "signedOut" });
+      const { data } = await (await client()).auth.getSession();
       const email = data.session?.user.email ?? null;
       set({ email, status: email ? "idle" : "signedOut" });
       if (email) void sync();
     },
 
     signIn: async (email, password) => {
-      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      const { data, error } = await (await client()).auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
       set({ email: data.user?.email ?? email.trim(), status: "idle" });
       await sync();
     },
 
     signUp: async (email, password) => {
-      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+      const { data, error } = await (await client()).auth.signUp({ email: email.trim(), password });
       if (error) throw error;
       if (!data.session) return "confirm";
       set({ email: data.user?.email ?? email.trim(), status: "idle" });
@@ -300,7 +315,7 @@ export const useSync = create<SyncState>((set, get) => {
 
     signOut: async () => {
       clearTimeout(pushTimer);
-      await supabase.auth.signOut();
+      await (await client()).auth.signOut();
       // The library stays on this device; signing in again merges it with the cloud copy.
       write(SEEN_KEY, null);
       write(DIRTY_KEY, null);

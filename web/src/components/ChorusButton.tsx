@@ -16,11 +16,13 @@ export function ChorusButton({ className }: { className?: string }) {
   const t = useT();
   const on = usePlayback((s) => s.chorus);
   const track = usePlayer(selectCurrent);
-  const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
   const seek = usePlayer((s) => s.seek);
   const id = on && track && !track.station && (track.duration || duration) < 12 * 60 ? track.id : "";
   const [start, setStart] = useState<number | null>(() => (id ? (memo.get(id) ?? null) : null));
+
+  // Whether the song is still before the chorus: a yes/no, so position updates don't re-render the button.
+  const before = usePlayer((s) => start != null && s.position < start - 3);
 
   useEffect(() => {
     if (!id) return setStart(null);
@@ -39,7 +41,7 @@ export function ChorusButton({ className }: { className?: string }) {
     };
   }, [id]);
 
-  if (start == null || position >= start - 3) return null;
+  if (start == null || !before) return null;
   return (
     <button
       type="button"

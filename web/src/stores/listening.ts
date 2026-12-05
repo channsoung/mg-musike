@@ -60,12 +60,23 @@ function add(seconds: number) {
   const keys = Object.keys(days).sort();
   for (const old of keys.slice(0, Math.max(0, keys.length - KEEP_DAYS))) delete days[old];
   useListening.setState({ days });
+  unsaved = true;
+}
+
+// The year of days is written once a minute (and when the app goes away), not on every count.
+let unsaved = false;
+function save() {
+  if (!unsaved) return;
+  unsaved = false;
   try {
-    localStorage.setItem(KEY, JSON.stringify(days));
+    localStorage.setItem(KEY, JSON.stringify(useListening.getState().days));
   } catch {
     /* storage full or off: counted for this session */
   }
 }
+setInterval(save, 60_000);
+addEventListener("pagehide", save);
+document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && save());
 
 // Counts real time while something plays (not track time: 30 min at 2× is 30 min of your day).
 let last = Date.now();

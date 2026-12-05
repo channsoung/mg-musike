@@ -27,7 +27,7 @@ function PendingRow({ item }: { item: Pending }) {
     <li className="flex items-center gap-1 rounded-xl py-1.5 pr-1 pl-2">
       <Artwork src={item.track.thumb} className="mr-2 size-11 rounded-[10px]" />
       <div className="min-w-0 flex-1">
-        <Marquee text={item.track.title} className="text-[15px] leading-tight font-medium" />
+        <Marquee text={item.track.title} active={false} className="text-[15px] leading-tight font-medium" />
         <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-fg-2">
           {item.status === "error" ? (
             <>

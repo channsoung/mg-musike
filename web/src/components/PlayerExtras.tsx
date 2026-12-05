@@ -45,7 +45,8 @@ function Option({ selected, onClick, children }: { selected: boolean; onClick: (
 function BookmarksMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT();
   const track = usePlayer(selectCurrent);
-  const position = usePlayer((s) => s.position);
+  // Whole seconds, and only while open: closed, this doesn't re-render with every position update.
+  const position = usePlayer((s) => (open ? Math.floor(s.position) : 0));
   const seek = usePlayer((s) => s.seek);
   const all = useLibrary((s) => s.bookmarks);
   const add = useLibrary((s) => s.addBookmark);

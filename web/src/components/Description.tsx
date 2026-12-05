@@ -13,10 +13,10 @@ import { usePlayer } from "../player/player";
 function Chapters({ track, isCurrent }: { track: Track; isCurrent: boolean }) {
   const t = useT();
   const chapters = useChapters(track);
-  const position = usePlayer((s) => (isCurrent ? s.position : -1));
+  // The chapter playing, not the position: re-renders when the chapter changes, not four times a second.
+  const now = usePlayer((s) => (isCurrent && chapters.length ? chapterAt(chapters, s.position) : chapterAt(chapters, -1)));
   const seek = usePlayer((s) => s.seek);
   if (!chapters.length) return null;
-  const now = chapterAt(chapters, position);
   return (
     <div className="flex flex-col gap-0.5 pb-2">
       <p className="pb-1 text-xs font-medium text-fg-3">{t.nowPlaying.chapters}</p>

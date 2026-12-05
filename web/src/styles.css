@@ -33,6 +33,17 @@
   --danger: #ff7a6b;
 }
 
+/* Always dark, whatever the theme: full-screen video controls over the black picture. */
+.force-dark {
+  --surface-3: #20232b;
+  --surface-4: #2a2e38;
+  --fg: #eceef2;
+  --fg-2: #c4c8d0;
+  --fg-3: #9ba1ad;
+  --bg: #000;
+  color: var(--fg);
+}
+
 /* Pure black (Settings → Look): the dark theme on OLED, with neutral grey cards. */
 html[data-black="on"]:not([data-theme="light"]) {
   --bg: #000000;
@@ -300,6 +311,16 @@ html[data-motion="calm"] *::after {
   to {
     width: 100%;
   }
+}
+
+/*
+ * Bars over scrolling content (page header, tab bar, selection bar) blur what's behind them; in Android's web view
+ * that blur is redone on every scroll frame and stutters, so there they're simply near-opaque.
+ */
+html[data-native="android"] .bar-blur {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: color-mix(in srgb, var(--bg) 96%, transparent);
 }
 
 /* Player cover styles (stores/look.ts). */

@@ -5,7 +5,7 @@ import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
 import type { Track } from "../lib/types";
 import { selectCurrent, usePlayer } from "../player/player";
-import { useLibrary } from "../stores/library";
+import { inFavorites, useLibrary } from "../stores/library";
 import { useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { Marquee } from "./Marquee";
@@ -106,7 +106,7 @@ export function SelectionBar({
   return (
     <div
       className={cn(
-        "sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[5] border-b border-line bg-bg/80 px-4 py-2.5 backdrop-blur-xl md:top-16 md:bg-surface-1/80 md:px-6",
+        "bar-blur sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-[5] border-b border-line bg-bg/80 px-4 py-2.5 backdrop-blur-xl md:top-16 md:bg-surface-1/80 md:px-6",
         className,
       )}
     >
@@ -173,7 +173,7 @@ export function SelectableRow({
 }) {
   const isCurrent = usePlayer((s) => selectCurrent(s)?.id === track.id);
   const isPlaying = usePlayer((s) => s.status === "playing" || s.status === "loading");
-  const isFavorite = useLibrary((s) => s.favorites.some((f) => f.id === track.id));
+  const isFavorite = useLibrary((s) => inFavorites(s.favorites, track.id));
   const t = useT();
 
   return (
@@ -206,7 +206,7 @@ export function SelectableRow({
       </button>
 
       <button type="button" onClick={onToggle} className={cn("min-w-0 flex-1 text-left", !selected && "opacity-60")}>
-        <Marquee text={track.title} className={cn("text-[15px] leading-tight font-medium", isCurrent && "text-accent-text")} />
+        <Marquee text={track.title} active={isCurrent} className={cn("text-[15px] leading-tight font-medium", isCurrent && "text-accent-text")} />
         <span className="mt-0.5 flex items-center gap-1.5 text-[13px] text-fg-2">
           {track.explicit && <ExplicitBadge />}
           {track.kind === "video" && <VideoCameraIcon size={13} className="shrink-0 text-fg-3" aria-label={t.common.video} />}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { cn } from "../lib/format";
 
@@ -14,7 +14,7 @@ const PAUSE = 2000;
  * starts still for a moment, the edges fade while it moves, and it stays a plain truncated line when it fits, when
  * `active` is false, or for people who asked for less motion.
  */
-export function Marquee({ text, active = true, className }: { text: string; active?: boolean; className?: string }) {
+export const Marquee = memo(function Marquee({ text, active = true, className }: { text: string; active?: boolean; className?: string }) {
   const box = useRef<HTMLSpanElement>(null);
   const inner = useRef<HTMLSpanElement>(null);
   const track = useRef<HTMLSpanElement>(null);
@@ -73,4 +73,4 @@ export function Marquee({ text, active = true, className }: { text: string; acti
       )}
     </span>
   );
-}
+});

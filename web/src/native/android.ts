@@ -10,6 +10,8 @@ export const Device = registerPlugin<{
   launchLink(): Promise<{ text?: string | null }>;
   cacheSize(): Promise<{ bytes: number }>;
   clearCache(): Promise<{ freed: number }>;
+  immersive(options: { on: boolean; landscape: boolean }): Promise<void>;
+  ready(): Promise<void>;
   addListener(event: "link", handler: (data: { text?: string | null }) => void): Promise<PluginListenerHandle>;
   addListener(event: "headphones", handler: (data: { connected: boolean }) => void): Promise<PluginListenerHandle>;
   addListener(event: "volume", handler: (data: { level: number; max: number }) => void): Promise<PluginListenerHandle>;
@@ -17,6 +19,21 @@ export const Device = registerPlugin<{
 
 // How the app fits into Android itself: Android TV, the Back button and the system bars.
 if (Capacitor.isNativePlatform()) {
+  // Stylesheets tone down effects that are slow in Android's web view (see .bar-blur in styles.css).
+  document.documentElement.dataset.native = Capacitor.getPlatform();
+  // The launch splash stays until the first screen is drawn (MainActivity): tell it once React has put something on
+  // the page and the browser has painted it.
+  const root = document.getElementById("root");
+  const painted = () => requestAnimationFrame(() => requestAnimationFrame(() => void Device.ready().catch(() => {})));
+  if (!root || root.childElementCount) painted();
+  else {
+    const seen = new MutationObserver(() => {
+      if (!root.childElementCount) return;
+      seen.disconnect();
+      painted();
+    });
+    seen.observe(root, { childList: true });
+  }
   // One APK for phones and TVs: on a TV, switch to the remote-friendly 10-foot UI (web/src/tv).
   void Device.info()
     .then(({ tv }) => {

@@ -26,7 +26,8 @@ export default function YtList() {
   const page = useRemote<ImportedPlaylist>(`ytlist:${id}`, (signal) => api.youtubePlaylist(id, true, signal));
   const tap = usePlayer((s) => s.tap);
   const playing = usePlayer((s) => s.status === "playing" || s.status === "loading");
-  const queueIds = usePlayer((s) => s.queue.map((q) => q.id).join(","));
+  // The first few ids only: this runs on every player update (position included).
+  const queueIds = usePlayer((s) => s.queue.slice(0, 3).map((q) => q.id).join(","));
   const blocked = useLibrary((s) => s.blocked);
   const createPlaylist = useLibrary((s) => s.createPlaylist);
   const [saved, setSaved] = useState(false);

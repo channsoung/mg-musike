@@ -1,4 +1,5 @@
 import {
+  ArrowsOutIcon,
   ArrowClockwiseIcon,
   ArrowCounterClockwiseIcon,
   HeartIcon,
@@ -19,6 +20,7 @@ import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useT } from "../i18n";
 import { capabilities, nativeVideo, pictureSource } from "../lib/api";
+import { ChapterButton } from "./Chapters";
 import { chapterAt, useChapters } from "../lib/chapters";
 import { usePicture } from "../stores/picture";
 import { VideoQualityButton } from "./VideoQuality";
@@ -177,7 +179,12 @@ export function Scrubber({ touch = false, className }: { touch?: boolean; classN
         </div>
         <div className="mt-0.5 flex items-center justify-between gap-2">
           {time}
-          {chapter && <span className="min-w-0 truncate text-center text-[12px] font-medium text-fg-2">{chapter.title}</span>}
+          {/* While dragging: the chapter under the finger. Otherwise the one playing, tap for the list. */}
+          {scrub !== null && chapter ? (
+            <span className="min-w-0 truncate px-2 text-center text-[12px] font-medium text-fg">{chapter.title}</span>
+          ) : (
+            <ChapterButton />
+          )}
           {total}
         </div>
       </div>
@@ -191,6 +198,7 @@ export function Scrubber({ touch = false, className }: { touch?: boolean; classN
         {marks}
       </div>
       {total}
+      <ChapterButton compact className="-ml-1" />
     </div>
   );
 }
@@ -266,6 +274,7 @@ export function ModeSwitch({ className }: { className?: string }) {
           </button>
         </div>
         {picture.show && pictureSource && <VideoQualityButton />}
+        {picture.show && pictureSource && <FullScreenButton />}
       </div>
     );
   }
@@ -301,5 +310,24 @@ export function ModeSwitch({ className }: { className?: string }) {
         </button>
       )}
     </div>
+  );
+}
+
+/** Android, Video on: the picture over the whole screen (also by turning the phone sideways). YouTube videos only. */
+function FullScreenButton() {
+  const t = useT();
+  const video = usePlayer((s) => selectCurrent(s)?.kind === "video");
+  const setFull = usePicture((s) => s.setFull);
+  if (!video) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => setFull(true)}
+      aria-label={t.player.fullScreen}
+      title={t.player.fullScreen}
+      className="grid size-9 place-items-center rounded-full bg-surface-1 text-fg-2 ring-1 ring-line transition-colors hover:text-fg"
+    >
+      <ArrowsOutIcon size={17} />
+    </button>
   );
 }

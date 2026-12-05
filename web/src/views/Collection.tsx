@@ -60,7 +60,7 @@ export default function Collection({ kind }: Props) {
 
   const total = tracks.reduce((sum, t) => sum + (t.duration || 0), 0);
   // The queue holds exactly these tracks, so this collection is the current playback context.
-  const isThisPlaying = tracks.length > 0 && queue.length === tracks.length && queue.every((t) => tracks.some((x) => x.id === t.id));
+  const isThisPlaying = tracks.length > 0 && queue.length === tracks.length && sameTracks(queue, tracks);
   const playing = isThisPlaying && (status === "playing" || status === "loading");
 
   return (
@@ -202,4 +202,10 @@ export default function Collection({ kind }: Props) {
       )}
     </div>
   );
+}
+
+/** Whether `queue` holds just the tracks of `tracks` (in any order); one pass with a set, not a search per track. */
+function sameTracks(queue: Track[], tracks: Track[]): boolean {
+  const ids = new Set(tracks.map((t) => t.id));
+  return queue.every((t) => ids.has(t.id));
 }

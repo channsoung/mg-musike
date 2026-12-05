@@ -154,6 +154,8 @@ let token = 0;
 let recordedToken = -1;
 
 const STORAGE_KEY = "musike:player";
+/** The queue, kept apart from the rest so the small state can be saved often without writing the whole queue. */
+const QUEUE_KEY = "musike:player-queue";
 /** The jump lengths offered for ⟲ / ⟳ (seconds). */
 export const SKIPS = [5, 10, 15, 30];
 /** The crossfade lengths offered (seconds; 0 is off). */
@@ -182,7 +184,10 @@ interface Saved {
 
 function readSaved(): Partial<Saved> {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Partial<Saved>;
+    const state = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}") as Partial<Saved>;
+    // Saved by an older version, the queue is still in the state itself.
+    const queue = JSON.parse(localStorage.getItem(QUEUE_KEY) ?? "null") as Pick<Saved, "queue" | "original"> | null;
+    return queue ? { ...state, ...queue } : state;
   } catch {
     return {};
   }
@@ -936,11 +941,22 @@ export const selectCurrent = (s: PlayerState): Track | null => s.queue[s.index] 
 
 // Persistence: resume the same queue and position after a reload.
 
+// What was last written, so a save only happens when something changed (nothing does while paused), and the
+// queue (up to a thousand tracks) is written only when it changes, not every few seconds while playing.
+let savedQueue: { queue: Track[]; original: Track[] | null } | null = null;
+let savedState = "";
+
 function persist() {
   const s = usePlayer.getState();
-  const data: Saved = {
-    queue: s.queue.slice(0, 500),
-    original: s.original?.slice(0, 500) ?? null,
+  if (!savedQueue || savedQueue.queue !== s.queue || savedQueue.original !== s.original) {
+    savedQueue = { queue: s.queue, original: s.original };
+    try {
+      localStorage.setItem(QUEUE_KEY, JSON.stringify({ queue: s.queue.slice(0, 500), original: s.original?.slice(0, 500) ?? null }));
+    } catch {
+      /* storage full or blocked */
+    }
+  }
+  const data: Omit<Saved, "queue" | "original"> = {
     index: s.index,
     position: s.position,
     volume: s.volume,
@@ -956,8 +972,11 @@ function persist() {
     crossfade: s.crossfade,
     gapless: s.gapless,
   };
+  const text = JSON.stringify(data);
+  if (text === savedState) return;
+  savedState = text;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(STORAGE_KEY, text);
   } catch {
     /* storage full or blocked */
   }

@@ -1,12 +1,28 @@
-import { ArrowsInIcon, ArrowsOutIcon, VideoCameraSlashIcon } from "@phosphor-icons/react";
+import {
+  ArrowsInIcon,
+  ArrowsOutIcon,
+  ClockClockwiseIcon,
+  ClockCounterClockwiseIcon,
+  ListNumbersIcon,
+  PauseIcon,
+  PlayIcon,
+  VideoCameraSlashIcon,
+  XIcon,
+} from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n";
-import { pictureSource } from "../lib/api";
+import { deviceExtras, pictureSource } from "../lib/api";
+import { useChapters } from "../lib/chapters";
 import { cn } from "../lib/format";
 import type { Track } from "../lib/types";
-import { audioClock } from "../player/player";
+import { audioClock, usePlayer } from "../player/player";
 import { autoQuality, usePicture } from "../stores/picture";
 import { Artwork } from "./Artwork";
+import { ChapterList } from "./Chapters";
+import { Scrubber } from "./Controls";
+
+/** Full screen: the controls hide after this long without a touch while playing. */
+const CONTROLS_FOR = 3500;
 
 /** Further apart than this, the picture jumps to where the sound is. */
 const JUMP = 0.5;
@@ -26,7 +42,8 @@ export function SyncedVideo({ track, className }: { track: Track; className?: st
   const height = chosen === "auto" ? autoQuality() : chosen;
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
-  const [full, setFull] = useState(false);
+  const full = usePicture((s) => s.full);
+  const setFull = usePicture((s) => s.setFull);
 
   useEffect(() => {
     const v = video.current;
@@ -95,15 +112,39 @@ export function SyncedVideo({ track, className }: { track: Track; className?: st
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, [full, setFull]);
+
+  // The phone's own full screen: bars hidden, a landscape video turned sideways. Undone when leaving it, and when the
+  // picture goes away (another track, Audio chosen, the player closed).
+  useEffect(() => {
+    if (!full) return;
+    const v = video.current;
+    const landscape = !v?.videoWidth || v.videoWidth >= v.videoHeight;
+    void deviceExtras?.immersive(true, landscape);
+    return () => void deviceExtras?.immersive(false, false);
   }, [full]);
+  useEffect(() => () => setFull(false), [setFull]);
+
+  // Turning the phone sideways while the video shows goes full screen, as video apps do.
+  useEffect(() => {
+    const o = screen.orientation;
+    if (!o) return;
+    const turned = () => {
+      if (o.type.startsWith("landscape") && !usePicture.getState().full) setFull(true);
+    };
+    o.addEventListener("change", turned);
+    return () => o.removeEventListener("change", turned);
+  }, [setFull]);
 
   return (
     <div
       className={cn(
         "group relative overflow-hidden bg-black",
-        full ? "fixed inset-0 z-[60] grid place-items-center" : "aspect-video w-full rounded-[16px]",
+        // Inside the player sheet's own layer: above the sheet, under dialogs (the chapter list) and toasts.
+        full ? "force-dark fixed inset-0 z-[45] grid place-items-center" : "aspect-video w-full rounded-[16px]",
         className,
       )}
+      data-escape-closes={full ? "" : undefined}
     >
       <video ref={video} muted playsInline preload="auto" className="size-full object-contain" />
       {state !== "ok" && (
@@ -120,17 +161,126 @@ export function SyncedVideo({ track, className }: { track: Track; className?: st
           </span>
         </div>
       )}
-      <button
-        type="button"
-        onClick={() => setFull(!full)}
-        aria-label={full ? t.player.exitFullScreen : t.player.fullScreen}
-        className={cn(
-          "absolute grid size-10 place-items-center rounded-full bg-black/55 text-white backdrop-blur-sm transition-opacity",
-          full ? "top-[calc(12px+env(safe-area-inset-top))] right-3" : "right-2 bottom-2 opacity-80",
-        )}
-      >
-        {full ? <ArrowsInIcon size={18} /> : <ArrowsOutIcon size={18} />}
-      </button>
+      {full ? (
+        <FullScreenControls track={track} onExit={() => setFull(false)} />
+      ) : (
+        <button
+          type="button"
+          onClick={() => setFull(true)}
+          aria-label={t.player.fullScreen}
+          className="absolute right-2 bottom-2 grid size-10 place-items-center rounded-full bg-black/55 text-white opacity-90 backdrop-blur-sm"
+        >
+          <ArrowsOutIcon size={18} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Over the full-screen picture: tap to show or hide. Title and leave at the top; back, play/pause and forward in the
+ * middle; the seek bar (with the chapter under it) at the bottom, and the chapter list a tap away.
+ */
+function FullScreenControls({ track, onExit }: { track: Track; onExit: () => void }) {
+  const t = useT();
+  const playing = usePlayer((s) => s.status === "playing" || s.status === "loading");
+  const toggle = usePlayer((s) => s.toggle);
+  const skipBy = usePlayer((s) => s.skipBy);
+  const seconds = usePlayer((s) => s.skipSeconds);
+  const chapters = useChapters(track);
+  const [shown, setShown] = useState(true);
+  const [listing, setListing] = useState(false);
+  const [touched, setTouched] = useState(0);
+  const poke = () => {
+    setShown(true);
+    setTouched(Date.now());
+  };
+
+  // Hidden again after a few seconds without a touch, while playing (paused, they stay).
+  useEffect(() => {
+    if (!shown || !playing || listing) return;
+    const timer = setTimeout(() => setShown(false), CONTROLS_FOR);
+    return () => clearTimeout(timer);
+  }, [shown, playing, listing, touched]);
+
+  const round = "grid place-items-center rounded-full text-white transition-transform active:scale-90";
+  const keep = (e: { stopPropagation: () => void }) => e.stopPropagation();
+  return (
+    <div className="absolute inset-0" onClick={() => (shown ? setShown(false) : poke())}>
+      <div className={cn("absolute inset-0 bg-black/45 transition-opacity duration-200", shown ? "opacity-100" : "pointer-events-none opacity-0")}>
+        <div className="absolute inset-x-0 top-0 flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] pt-[max(10px,env(safe-area-inset-top))]" onClick={keep}>
+          <button type="button" onClick={onExit} aria-label={t.player.exitFullScreen} className={cn(round, "size-11")}>
+            <XIcon size={22} />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[15px] font-semibold text-white">{track.title}</p>
+            <p className="truncate text-xs text-white/70">{track.artist}</p>
+          </div>
+          {chapters.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setListing(!listing)}
+              aria-label={t.nowPlaying.chapters}
+              aria-pressed={listing}
+              className={cn(round, "size-11", listing && "bg-white/20")}
+            >
+              <ListNumbersIcon size={22} />
+            </button>
+          )}
+          <button type="button" onClick={onExit} aria-label={t.player.exitFullScreen} className={cn(round, "size-11")}>
+            <ArrowsInIcon size={22} />
+          </button>
+        </div>
+
+        <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-center justify-center gap-10" onClick={keep}>
+          <button type="button" onClick={() => (skipBy(-1), poke())} aria-label={t.player.back(seconds)} className={cn(round, "size-14")}>
+            <ClockCounterClockwiseIcon size={30} />
+          </button>
+          <button
+            type="button"
+            onClick={() => (toggle(), poke())}
+            aria-label={playing ? t.common.pause : t.common.play}
+            className={cn(round, "size-[72px] bg-white/15")}
+          >
+            {playing ? <PauseIcon size={36} weight="fill" /> : <PlayIcon size={36} weight="fill" />}
+          </button>
+          <button type="button" onClick={() => (skipBy(1), poke())} aria-label={t.player.ahead(seconds)} className={cn(round, "size-14")}>
+            <ClockClockwiseIcon size={30} />
+          </button>
+        </div>
+
+        <div
+          className="absolute inset-x-0 bottom-0 px-[max(16px,env(safe-area-inset-left))] pb-[max(12px,env(safe-area-inset-bottom))]"
+          onClick={keep}
+          onPointerDown={poke}
+        >
+          <Scrubber touch />
+        </div>
+      </div>
+
+      {listing && (
+        <div
+          className="absolute inset-y-0 right-0 flex w-[min(380px,85%)] flex-col bg-black/85 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))] backdrop-blur-md"
+          onClick={keep}
+        >
+          <div className="flex items-center justify-between px-4 pb-2">
+            <p className="text-sm font-semibold text-white">{t.nowPlaying.chapters}</p>
+            <button type="button" onClick={() => setListing(false)} aria-label={t.common.close} className={cn(round, "size-9")}>
+              <XIcon size={18} />
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-2">
+            <ChapterList
+              chapters={chapters}
+              dark
+              onPicked={() => {
+                setListing(false);
+                poke();
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

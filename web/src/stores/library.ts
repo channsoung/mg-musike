@@ -52,6 +52,15 @@ function readPaused(): boolean {
 
 const replacePlaylist = (list: Playlist[], p: Playlist) => list.map((x) => (x.id === p.id ? p : x));
 
+// The favorites' ids, made once per favorites list: a long track list asks for every row on every library change.
+const favoriteIdsOf = new WeakMap<Track[], Set<string>>();
+/** Whether `id` is in `favorites`, quickly (for selectors: `useLibrary((s) => inFavorites(s.favorites, id))`). */
+export function inFavorites(favorites: Track[], id: string): boolean {
+  let ids = favoriteIdsOf.get(favorites);
+  if (!ids) favoriteIdsOf.set(favorites, (ids = new Set(favorites.map((t) => t.id))));
+  return ids.has(id);
+}
+
 export const useLibrary = create<LibraryState>((set, get) => ({
   favorites: [],
   playlists: [],
@@ -89,7 +98,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
     }
   },
 
-  isFavorite: (id) => get().favorites.some((t) => t.id === id),
+  isFavorite: (id) => inFavorites(get().favorites, id),
 
   toggleFavorite: async (track) => {
     const prev = get().favorites;

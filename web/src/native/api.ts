@@ -230,6 +230,7 @@ export const deviceExtras: DeviceExtras | null =
         clearCache: () => Device.clearCache().then((r) => r.freed),
         onHeadphones: (handler) => void Device.addListener("headphones", () => handler()).catch(() => {}),
         onVolume: (handler) => void Device.addListener("volume", (d) => handler(d.level, d.max)).catch(() => {}),
+        immersive: (on, landscape) => Device.immersive({ on, landscape }).catch(() => {}),
       }
     : null;
 

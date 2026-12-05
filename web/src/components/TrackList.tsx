@@ -1,12 +1,12 @@
 import { ClockIcon, DotsThreeIcon, HeartIcon, PauseIcon, VideoCameraIcon } from "@phosphor-icons/react";
 import { ExplicitBadge } from "./ExplicitBadge";
-import { memo, type MouseEvent } from "react";
+import { memo, useCallback, type MouseEvent } from "react";
 import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
 import type { Track } from "../lib/types";
 import { selectCurrent, usePlayer } from "../player/player";
 import { useAppearance } from "../stores/appearance";
-import { useLibrary } from "../stores/library";
+import { inFavorites, useLibrary } from "../stores/library";
 import { useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { DownloadMark } from "./DownloadControls";
@@ -17,7 +17,8 @@ import { Equalizer } from "./Brand";
 interface RowProps {
   track: Track;
   position: number;
-  onPlay: () => void;
+  /** Plays from this row (given its position), the same function for every row so rows stay memoized. */
+  onPlay: (position: number) => void;
   playlistId?: string;
   inHistory?: boolean;
   showAlbum: boolean;
@@ -26,7 +27,7 @@ interface RowProps {
 const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, inHistory, showAlbum }: RowProps) {
   const isCurrent = usePlayer((s) => selectCurrent(s)?.id === track.id);
   const isPlaying = usePlayer((s) => s.status === "playing" || s.status === "loading");
-  const isFavorite = useLibrary((s) => s.favorites.some((t) => t.id === track.id));
+  const isFavorite = useLibrary((s) => inFavorites(s.favorites, track.id));
   const toggleFavorite = useLibrary((s) => s.toggleFavorite);
   const openMenu = useUi((s) => s.openMenu);
   const t = useT();
@@ -51,7 +52,7 @@ const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, i
     >
       <button
         type="button"
-        onClick={onPlay}
+        onClick={() => onPlay(position)}
         aria-label={isCurrent && isPlaying ? `${t.common.pause}: ${track.title}` : t.common.playX(track.title)}
         className="absolute inset-0 rounded-xl focus-visible:outline-offset-[-2px]"
       />
@@ -72,7 +73,8 @@ const TrackRow = memo(function TrackRow({ track, position, onPlay, playlistId, i
       </div>
 
       <div className="pointer-events-none min-w-0">
-        <Marquee text={track.title} className={cn("text-[15px] leading-tight font-medium", isCurrent ? "text-accent-text" : "text-fg")} />
+        {/* Only the playing song's title scrolls: hundreds of moving titles are heavy on phones. */}
+        <Marquee text={track.title} active={isCurrent} className={cn("text-[15px] leading-tight font-medium", isCurrent ? "text-accent-text" : "text-fg")} />
         <p className="mt-0.5 flex items-center gap-1.5 truncate text-[13px] text-fg-2">
           <DownloadMark id={track.id} />
           {track.explicit && <ExplicitBadge />}
@@ -132,6 +134,7 @@ interface ListProps {
 
 export function TrackList({ tracks, context, offset = 0, playlistId, inHistory, showAlbum: albumWanted = true, header = true }: ListProps) {
   const tap = usePlayer((s) => s.tap);
+  const play = useCallback((at: number) => tap(context ?? tracks, at), [tap, context, tracks]);
   const t = useT();
   // Pages ask for the album column where it makes sense; Settings can turn it off everywhere.
   const showAlbum = useAppearance((s) => s.albumColumn) && albumWanted;
@@ -165,7 +168,7 @@ export function TrackList({ tracks, context, offset = 0, playlistId, inHistory, 
             playlistId={playlistId}
             inHistory={inHistory}
             showAlbum={showAlbum}
-            onPlay={() => tap(context ?? tracks, offset + i)}
+            onPlay={play}
           />
         ))}
       </ul>

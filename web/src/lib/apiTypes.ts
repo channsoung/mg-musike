@@ -94,6 +94,8 @@ export interface DeviceExtras {
   clearCache(): Promise<number>;
   onHeadphones(handler: () => void): void;
   onVolume(handler: (level: number, max: number) => void): void;
+  /** Full-screen video: system bars hidden and, for a `landscape` video, the screen turned sideways. */
+  immersive(on: boolean, landscape: boolean): Promise<void>;
 }
 
 export interface NativeEqualizer {

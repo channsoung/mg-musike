@@ -23,7 +23,7 @@ export function TabBar() {
   return (
     <nav
       aria-label={t.nav.main}
-      className="safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg/85 backdrop-blur-xl"
+      className="bar-blur safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg/85 backdrop-blur-xl"
     >
       <ul className="mx-auto grid h-16 max-w-md grid-cols-4">
         {tabs.map(({ to, key, Icon, end }) => (
@@ -60,8 +60,6 @@ export function TabBar() {
 
 export function MiniPlayer() {
   const track = usePlayer(selectCurrent);
-  const position = usePlayer((s) => s.position);
-  const duration = usePlayer((s) => s.duration);
   const status = usePlayer((s) => s.status);
   const statusText = useStatusText();
   const toggle = usePlayer((s) => s.toggle);
@@ -77,7 +75,6 @@ export function MiniPlayer() {
   }, [playing, track?.id, setHidden]);
 
   if (!track || hidden) return null;
-  const pct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
   const dismiss = () => {
     if (status === "playing" || status === "loading") toggle();
     setHidden(true);
@@ -129,10 +126,16 @@ export function MiniPlayer() {
             </button>
           )}
           <span className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-surface-4">
-            <span className="block h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+            <MiniProgress />
           </span>
         </div>
       </div>
     </motion.div>
   );
+}
+
+/** The mini player's thin progress line: the only part that changes with every position update. */
+function MiniProgress() {
+  const pct = usePlayer((s) => (s.duration > 0 ? Math.min(100, (s.position / s.duration) * 100) : 0));
+  return <span className="block h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />;
 }

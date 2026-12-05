@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.media.AudioDeviceCallback;
@@ -13,6 +14,10 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Window;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import java.io.File;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -24,7 +29,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * What kind of device the app runs on (web/src/native/android.ts): the same APK serves phones and Android TV.
  * Also hands the page the YouTube links shared to the app or opened with it (see the intent filters in the manifest),
  * tells it when headphones connect and when the media volume changes (for "Resume when headphones connect" and
- * "Pause at zero volume"), and measures and clears the app's cache.
+ * "Pause at zero volume"), measures and clears the app's cache, and puts the screen in full-screen video mode.
  */
 @CapacitorPlugin(name = "MusikeDevice")
 public class MusikeDevicePlugin extends Plugin {
@@ -98,6 +103,42 @@ public class MusikeDevicePlugin extends Plugin {
             default:
                 return Build.VERSION.SDK_INT >= 31 && (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER);
         }
+    }
+
+    /** The page's first screen is drawn: the launch splash can go (see MainActivity). */
+    @PluginMethod
+    public void ready(PluginCall call) {
+        MainActivity.pageReady = true;
+        call.resolve();
+    }
+
+    /**
+     * Full-screen video: the status and navigation bars hidden (a swipe from the edge brings them back for a moment)
+     * and, for a landscape video, the screen turned sideways whichever way the phone is held. Off: bars back and
+     * the screen free to turn again.
+     */
+    @PluginMethod
+    public void immersive(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        boolean landscape = Boolean.TRUE.equals(call.getBoolean("landscape", false));
+        if (getActivity() == null) {
+            call.resolve();
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            Window window = getActivity().getWindow();
+            WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
+            if (on) {
+                bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                bars.hide(WindowInsetsCompat.Type.systemBars());
+            } else {
+                bars.show(WindowInsetsCompat.Type.systemBars());
+            }
+            getActivity().setRequestedOrientation(
+                on && landscape ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            );
+            call.resolve();
+        });
     }
 
     /** Bytes in the app's cache folder: the web view's images and pages, and files made to share. */

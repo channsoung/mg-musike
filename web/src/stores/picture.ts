@@ -23,6 +23,9 @@ interface PictureState {
   /** What the current video is playing at, and the qualities it has (once its picture is resolved). */
   playing: number | null;
   available: number[];
+  /** The picture over the whole screen (not saved: the app always opens normally). */
+  full: boolean;
+  setFull: (on: boolean) => void;
   setShow: (on: boolean) => void;
   setQuality: (q: PictureQuality) => void;
   setPlaying: (playing: number | null, available: number[]) => void;
@@ -52,8 +55,10 @@ export const usePicture = create<PictureState>((set, get) => ({
   ...read(),
   playing: null,
   available: [],
+  full: false,
+  setFull: (full) => set({ full }),
   setShow: (show) => {
-    set({ show });
+    set(show ? { show } : { show, full: false });
     save({ show, quality: get().quality });
   },
   setQuality: (quality) => {

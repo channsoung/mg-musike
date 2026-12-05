@@ -1,18 +1,15 @@
 import { MotionConfig } from "motion/react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLook } from "./stores/look";
 import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
-import { AddToPlaylistDialog, ShortcutsDialog } from "./components/Dialogs";
 import { MiniPlayer, TabBar } from "./components/MobileChrome";
 import { NowPlayingSheet, PanelDrawer, SidePanel } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
 import { Rail } from "./components/Rail";
 import { TitleBar } from "./components/TitleBar";
 import { desktop } from "./lib/desktop";
-import { SettingsDialog } from "./components/SettingsDialog";
 import { Toasts } from "./components/Toasts";
 import { TrackMenu } from "./components/TrackMenu";
-import { IdentifyDialog } from "./components/IdentifyDialog";
 import { FloatingVideo, Theater } from "./components/Video";
 import { MD, useMediaQuery } from "./hooks/useMediaQuery";
 import { useShortcuts } from "./hooks/useShortcuts";
@@ -27,23 +24,8 @@ import { useDownloads } from "./stores/downloads";
 import { useSync } from "./stores/sync";
 import { openSettings, useSystem } from "./stores/system";
 import { toast, useUi } from "./stores/ui";
-import Album from "./views/Album";
-import Artist from "./views/Artist";
-import BatchSearch from "./views/BatchSearch";
-import Channel from "./views/Channel";
-import Collection from "./views/Collection";
-import History from "./views/History";
-import Downloads from "./views/Downloads";
-import Genre from "./views/Genre";
 import Home from "./views/Home";
-import Library from "./views/Library";
-import Podcast from "./views/Podcast";
-import Smart from "./views/Smart";
-import Stats from "./views/Stats";
-import Bookmarks from "./views/Bookmarks";
-import Replay from "./views/Replay";
-import Explore from "./views/Explore";
-import YtList from "./views/YtList";
+import { useIdentify } from "./stores/identify";
 import "./stores/listening";
 import "./stores/stations";
 import "./stores/sponsor";
@@ -52,7 +34,38 @@ import "./stores/equalizer";
 import "./stores/releases";
 import "./stores/device";
 import "./stores/discord";
-import Search from "./views/Search";
+
+// Pages other than Home, and the dialogs, load when first needed: a smaller app to start (phones especially).
+const Album = lazy(() => import("./views/Album"));
+const Artist = lazy(() => import("./views/Artist"));
+const BatchSearch = lazy(() => import("./views/BatchSearch"));
+const Channel = lazy(() => import("./views/Channel"));
+const Collection = lazy(() => import("./views/Collection"));
+const History = lazy(() => import("./views/History"));
+const Downloads = lazy(() => import("./views/Downloads"));
+const Genre = lazy(() => import("./views/Genre"));
+const Library = lazy(() => import("./views/Library"));
+const Podcast = lazy(() => import("./views/Podcast"));
+const Smart = lazy(() => import("./views/Smart"));
+const Stats = lazy(() => import("./views/Stats"));
+const Bookmarks = lazy(() => import("./views/Bookmarks"));
+const Replay = lazy(() => import("./views/Replay"));
+const Explore = lazy(() => import("./views/Explore"));
+const YtList = lazy(() => import("./views/YtList"));
+const Search = lazy(() => import("./views/Search"));
+const SettingsDialog = lazy(() => import("./components/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
+const IdentifyDialog = lazy(() => import("./components/IdentifyDialog").then((m) => ({ default: m.IdentifyDialog })));
+const AddToPlaylistDialog = lazy(() => import("./components/Dialogs").then((m) => ({ default: m.AddToPlaylistDialog })));
+const ShortcutsDialog = lazy(() => import("./components/Dialogs").then((m) => ({ default: m.ShortcutsDialog })));
+
+/** Mounts `children` from the first time `open` is true and keeps them (so they can animate closed). */
+function OnceOpened({ open, children }: { open: boolean; children: ReactNode }) {
+  const [seen, setSeen] = useState(open);
+  useEffect(() => {
+    if (open) setSeen(true);
+  }, [open]);
+  return seen || open ? <Suspense fallback={null}>{children}</Suspense> : null;
+}
 
 const SHEET_HASH = `#${NOW_PLAYING_HASH}`;
 
@@ -64,6 +77,10 @@ export default function App() {
   const isMd = useMediaQuery(MD);
   const panelOpen = useUi((s) => s.panelOpen);
   const miniHidden = useUi((s) => s.miniHidden);
+  const settingsOpen = useUi((s) => s.settingsOpen);
+  const shortcutsOpen = useUi((s) => s.shortcutsOpen);
+  const addingToPlaylist = useUi((s) => !!s.addToPlaylist);
+  const identifyOpen = useIdentify((s) => s.open);
   const hasTrack = usePlayer((s) => s.queue.length > 0);
   const loadLibrary = useLibrary((s) => s.load);
   const loadSystem = useSystem((s) => s.load);
@@ -156,6 +173,7 @@ export default function App() {
           {legacy ? (
             <Navigate to={legacy} replace />
           ) : (
+            <Suspense fallback={null}>
             <Routes>
               <Route path={paths.home} element={<Home />} />
               <Route path={paths.search} element={<Search />} />
@@ -178,6 +196,7 @@ export default function App() {
               <Route path="/list/:id" element={<YtList />} />
               <Route path="*" element={<Home />} />
             </Routes>
+            </Suspense>
           )}
         </main>
         {panelOpen && hasTrack && <SidePanel />}
@@ -197,10 +216,18 @@ export default function App() {
       <FloatingVideo />
       <Theater />
       <TrackMenu />
-      <IdentifyDialog />
-      <AddToPlaylistDialog />
-      <ShortcutsDialog />
-      <SettingsDialog />
+      <OnceOpened open={identifyOpen}>
+        <IdentifyDialog />
+      </OnceOpened>
+      <OnceOpened open={addingToPlaylist}>
+        <AddToPlaylistDialog />
+      </OnceOpened>
+      <OnceOpened open={shortcutsOpen}>
+        <ShortcutsDialog />
+      </OnceOpened>
+      <OnceOpened open={settingsOpen}>
+        <SettingsDialog />
+      </OnceOpened>
       <Toasts />
     </div>
     </MotionConfig>
