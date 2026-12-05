@@ -1,4 +1,4 @@
-import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Explore, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Explore, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, LyricsTranslation, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 /**
  * What the app needs from a backend. The web app and the desktop app talk to the Musike server over HTTP
@@ -144,6 +144,10 @@ export interface MusikeApi {
   videoFor(t: Track): Promise<Track | null>;
   /** The track's lyrics, synced where a source has them; null when none has any. */
   lyrics(t: Track, signal?: AbortSignal): Promise<Lyrics | null>;
+  /** Lyric lines in the language `to`, one per line ("" where nothing changes). */
+  translateLyrics(lines: string[], to: string, signal?: AbortSignal): Promise<LyricsTranslation>;
+  /** Lyric lines written in Latin letters as they're said. */
+  romanizeLyrics(lines: string[], signal?: AbortSignal): Promise<LyricsTranslation>;
   /** The video's description, channel and view count. */
   details(id: string, signal?: AbortSignal): Promise<VideoDetails>;
   /** A channel's name, avatar and newest videos. */

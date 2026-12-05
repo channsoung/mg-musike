@@ -15,7 +15,7 @@ import {
   WarningCircleIcon,
   WaveformIcon,
 } from "@phosphor-icons/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LANGUAGES, useI18n, useT, type Lang } from "../i18n";
 import { capabilities, deviceExtras, type Channel } from "../lib/api";
 import { formatBytes } from "../stores/downloads";
@@ -25,7 +25,7 @@ import { CROSSFADES, SKIPS, usePlayer } from "../player/player";
 import { useLibrary } from "../stores/library";
 import { useExplicit } from "../stores/explicit";
 import { usePlayback } from "../stores/playback";
-import { COVER_STYLES, LYRIC_ALIGNS, LYRIC_SIZES, useLook, type CoverStyle, type LyricAlign, type LyricSize } from "../stores/look";
+import { COVER_STYLES, LYRIC_ALIGNS, LYRIC_SIZES, TRANSLATE_TO, useLook, type CoverStyle, type LyricAlign, type LyricSize } from "../stores/look";
 import { useSystem } from "../stores/system";
 import { useUi } from "../stores/ui";
 import { BackupSection } from "./BackupSection";
@@ -112,7 +112,18 @@ function LyricsLookSection() {
   const align = useLook((s) => s.lyricAlign);
   const glow = useLook((s) => s.lyricGlow);
   const blur = useLook((s) => s.lyricBlur);
+  const words = useLook((s) => s.lyricWords);
+  const to = useLook((s) => s.lyricTranslateTo);
+  const lang = useI18n((s) => s.lang);
   const setLook = useLook((s) => s.set);
+  const names = useMemo(() => {
+    try {
+      const d = new Intl.DisplayNames([lang], { type: "language" });
+      return (code: string) => d.of(code) ?? code;
+    } catch {
+      return (code: string) => code;
+    }
+  }, [lang]);
   return (
     <section className="flex flex-col gap-2">
       <h3 className="flex items-center gap-1.5 text-xs font-medium text-fg-3">
@@ -133,6 +144,21 @@ function LyricsLookSection() {
       <div className="flex flex-col divide-y divide-line rounded-[16px] bg-surface-1 ring-1 ring-line">
         <SwitchRow label={t.look.lyricGlow} body={t.look.lyricGlowBody} checked={glow} onChange={(v) => setLook({ lyricGlow: v })} />
         <SwitchRow label={t.look.lyricBlur} body={t.look.lyricBlurBody} checked={blur} onChange={(v) => setLook({ lyricBlur: v })} />
+        <SwitchRow label={t.look.lyricWords} body={t.look.lyricWordsBody} checked={words} onChange={(v) => setLook({ lyricWords: v })} />
+        <label className="flex items-center justify-between gap-3 px-4 py-3">
+          <span className="text-sm font-medium">{t.look.translateTo}</span>
+          <select
+            value={to}
+            onChange={(e) => setLook({ lyricTranslateTo: e.target.value })}
+            className="h-9 max-w-[50%] rounded-[10px] bg-surface-3 px-2 text-sm text-fg outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            {TRANSLATE_TO.map((code) => (
+              <option key={code} value={code}>
+                {code ? names(code) : `${t.look.appLanguage} (${names(lang)})`}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
     </section>
   );

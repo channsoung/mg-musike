@@ -1,10 +1,10 @@
-import { MicrophoneStageIcon, QuotesIcon, RadioIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
-import { useT } from "../i18n";
+import { MicrophoneStageIcon, QuotesIcon, RadioIcon, TextAaIcon, TranslateIcon, WarningCircleIcon } from "@phosphor-icons/react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { getLang, useT } from "../i18n";
 import { api } from "../lib/api";
 import { cn } from "../lib/format";
-import type { Lyrics, Track } from "../lib/types";
-import { usePlayer } from "../player/player";
+import type { LyricLine, LyricWord, Lyrics, Track } from "../lib/types";
+import { selectCurrent, speedKind, usePlayer } from "../player/player";
 import { useLook } from "../stores/look";
 import { LyricCardDialog } from "./LyricCard";
 
@@ -15,6 +15,8 @@ const SIZES = { s: ["text-[15px]", "text-[20px]"], m: ["text-[18px]", "text-[24p
 const LEAD = 0.25;
 /** After the listener scrolls the lyrics by hand, they stop following the song for this long. */
 const HANDS_OFF = 4000;
+/** Silence longer than this between lines (seconds) shows as an instrumental break. */
+const BREAK = 6;
 
 type State = { status: "loading" } | { status: "ok"; lyrics: Lyrics | null } | { status: "error" };
 
@@ -43,14 +45,99 @@ function useLyrics(track: Track): State {
   return state;
 }
 
-/** Index of the line being sung at `position`, or -1 before the first one. */
-function currentLine(lines: { time: number }[], position: number): number {
+// ------------------------------------------------------------- translations
+
+type Extra = { status: "off" | "loading" | "error" } | { status: "ok"; lines: string[] };
+const extras = new Map<string, string[]>();
+
+/** The lyrics translated (or romanized) line by line, while `on`. */
+function useExtra(kind: "translate" | "romanize", on: boolean, key: string, texts: string[], to: string): Extra {
+  const id = `${kind}:${kind === "translate" ? to : ""}:${key}:${texts.length}`;
+  const [state, setState] = useState<Extra>({ status: "off" });
+  useEffect(() => {
+    if (!on || !texts.length) return setState({ status: "off" });
+    const hit = extras.get(id);
+    if (hit) return setState({ status: "ok", lines: hit });
+    setState({ status: "loading" });
+    const ctrl = new AbortController();
+    (kind === "translate" ? api.translateLyrics(texts, to, ctrl.signal) : api.romanizeLyrics(texts, ctrl.signal))
+      .then((r) => {
+        extras.set(id, r.lines);
+        setState({ status: "ok", lines: r.lines });
+      })
+      .catch((e: Error) => e.name !== "AbortError" && setState({ status: "error" }));
+    return () => ctrl.abort();
+    // `texts` belongs to `key` (the track): it changes only when that does.
+  }, [on, id]);
+  return state;
+}
+
+/** Whether any letter is outside the Latin alphabet (worth romanizing). */
+function needsRomanizing(texts: string[]): boolean {
+  for (const text of texts) for (const c of text) if (/\p{L}/u.test(c) && !/\p{Script=Latin}/u.test(c)) return true;
+  return false;
+}
+
+// ------------------------------------------------------------------- timing
+
+/**
+ * The song's position, smooth: the player reports it a few times a second, so between reports it runs on with the
+ * clock while playing (karaoke needs every frame). Never more than a second and a half past the last report.
+ */
+function useClock(): () => number {
+  const last = useRef({ position: usePlayer.getState().position, at: performance.now() });
+  useEffect(
+    () =>
+      usePlayer.subscribe((s, prev) => {
+        if (s.position !== prev.position || s.status !== prev.status) last.current = { position: s.position, at: performance.now() };
+      }),
+    [],
+  );
+  return useCallback(() => {
+    const s = usePlayer.getState();
+    if (s.status !== "playing") return s.position;
+    const rate = s.speeds[speedKind(selectCurrent(s))] || 1;
+    return last.current.position + Math.min(1.5, (performance.now() - last.current.at) / 1000) * rate;
+  }, []);
+}
+
+/** A row of the synced view: a sung line, or an instrumental break between two. */
+type Row = { kind: "line"; line: LyricLine; index: number; time: number } | { kind: "break"; time: number; end: number };
+
+/** When a line's singing ends, as far as the lyrics say (undefined when they only time its start). */
+function sungUntil(line: LyricLine): number | undefined {
+  const ends = [line.end, line.words?.at(-1)?.end, line.bg?.words?.at(-1)?.end].filter((n): n is number => n !== undefined);
+  return ends.length ? Math.max(...ends) : undefined;
+}
+
+function rowsOf(lines: LyricLine[]): Row[] {
+  const rows: Row[] = [];
+  const first = lines.find((l) => l.text.trim());
+  if (first && first.time > BREAK) rows.push({ kind: "break", time: 0, end: first.time });
+  lines.forEach((line, index) => {
+    const next = lines.slice(index + 1).find((l) => l.text.trim());
+    if (!line.text.trim()) {
+      // An empty line marks a pause in line-timed lyrics: a break when it's long, else nothing.
+      if (next && next.time - line.time > BREAK / 2 && rows.at(-1)?.kind !== "break") rows.push({ kind: "break", time: line.time, end: next.time });
+      return;
+    }
+    rows.push({ kind: "line", line, index, time: line.time });
+    const until = sungUntil(line);
+    if (next && until !== undefined && next.time - until > BREAK) rows.push({ kind: "break", time: until, end: next.time });
+  });
+  return rows;
+}
+
+/** Index of the row being sung at `t`, or -1 before the first one. */
+function rowAt(rows: Row[], t: number): number {
   let lo = 0;
-  let hi = lines.length - 1;
+  let hi = rows.length - 1;
   let found = -1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    if (lines[mid].time <= position + LEAD) {
+    const row = rows[mid]!;
+    // A break starts right when the singing stops; a line shows a moment early.
+    if (row.time <= t + (row.kind === "line" ? LEAD : 0)) {
       found = mid;
       lo = mid + 1;
     } else hi = mid - 1;
@@ -58,15 +145,52 @@ function currentLine(lines: { time: number }[], position: number): number {
   return found;
 }
 
+/** Fills the words (and break dots) in `el` to where the song is: --p from 0 to 1 on each. */
+function paint(el: HTMLElement, t: number) {
+  for (const w of el.querySelectorAll<HTMLElement>("[data-s]")) {
+    const s = Number(w.dataset.s);
+    const e = Number(w.dataset.e);
+    const p = Math.min(1, Math.max(0, (t - s) / Math.max(0.05, e - s)));
+    const v = p.toFixed(3);
+    if (w.style.getPropertyValue("--p") !== v) w.style.setProperty("--p", v);
+  }
+}
+
+/** A line's words as karaoke spans (filled by paint while the line is sung). */
+function Words({ words }: { words: LyricWord[] }) {
+  return (
+    <>
+      {words.map((w, i) => (
+        <span key={i} className="lyric-word" data-s={w.time} data-e={w.end}>
+          {w.text}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/** The translation and romanization shown under a line. */
+function Under({ roman, translation, active }: { roman?: string; translation?: string; active: boolean }) {
+  if (!roman && !translation) return null;
+  return (
+    <span className={cn("mt-1 flex flex-col text-[0.62em] leading-snug font-medium tracking-normal", active ? "text-fg-2" : "text-fg-3")}>
+      {roman && <span className="italic">{roman}</span>}
+      {translation && <span>{translation}</span>}
+    </span>
+  );
+}
+
 /**
  * The playing track's lyrics. Synced lyrics follow the song: the current line is highlighted and kept in the middle
- * of the nearest `.scroll-area`, and tapping a line plays from there. Plain lyrics are shown as text.
+ * of the nearest `.scroll-area`, and tapping a line plays from there. With word timings each word lights up as it's
+ * sung (karaoke), background vocals sit under their line, the second singer of a duet is on the other side, and long
+ * instrumental parts show three filling dots. Translation and romanization go under each line. Plain lyrics are text.
  */
 export function LyricsView({ track, large = false }: { track: Track; large?: boolean }) {
   const t = useT();
   const state = useLyrics(track);
-  const position = usePlayer((s) => s.position);
   const seek = usePlayer((s) => s.seek);
+  const clock = useClock();
   const list = useRef<HTMLOListElement>(null);
   const handsOffUntil = useRef(0);
   const [carding, setCarding] = useState(false);
@@ -74,11 +198,45 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
   const center = useLook((s) => s.lyricAlign === "center");
   const glow = useLook((s) => s.lyricGlow);
   const blur = useLook((s) => s.lyricBlur);
+  const karaoke = useLook((s) => s.lyricWords);
+  const translate = useLook((s) => s.lyricTranslate);
+  const romanize = useLook((s) => s.lyricRomanize);
+  const translateTo = useLook((s) => s.lyricTranslateTo) || getLang();
+  const setLook = useLook((s) => s.set);
   const sizeClass = SIZES[size][large ? 1 : 0];
 
   const lyrics = state.status === "ok" ? state.lyrics : null;
   const lines = lyrics?.synced ?? null;
-  const active = lines ? currentLine(lines, position) : -1;
+  const rows = useMemo(() => (lines ? rowsOf(lines) : []), [lines]);
+  // Nothing to translate until the lyrics are here.
+  const texts = useMemo(() => (lines ? lines.map((l) => l.text) : lyrics?.plain ? lyrics.plain.split(/\r?\n/) : []), [lines, lyrics]);
+  const canRomanize = useMemo(() => needsRomanizing(texts), [texts]);
+  const translated = useExtra("translate", translate, track.id, texts, translateTo);
+  const romanized = useExtra("romanize", romanize && canRomanize, track.id, texts, "");
+  const tr = translated.status === "ok" ? translated.lines : null;
+  const ro = romanized.status === "ok" ? romanized.lines : null;
+
+  const [active, setActive] = useState(-1);
+  const activeRef = useRef(-1);
+
+  // Every frame: which row is sung, and how far into its words the song is.
+  useEffect(() => {
+    if (!rows.length) return;
+    let frame = 0;
+    const tick = () => {
+      const now = clock();
+      const at = rowAt(rows, now);
+      if (at !== activeRef.current) {
+        activeRef.current = at;
+        setActive(at);
+      }
+      const li = at >= 0 ? (list.current?.children[at] as HTMLElement | undefined) : undefined;
+      if (li) paint(li, now);
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [rows, clock]);
 
   // Scrolling by hand (finger, wheel, keys) pauses following for a few seconds.
   useEffect(() => {
@@ -93,9 +251,9 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
       scroller.removeEventListener("touchmove", pause);
       scroller.removeEventListener("wheel", pause);
     };
-  }, [lines]);
+  }, [rows]);
 
-  // Keep the current line in the middle.
+  // Keep the current line in the middle (after a translation arrives too: the lines got taller).
   useEffect(() => {
     const ol = list.current;
     const scroller = ol?.closest<HTMLElement>(".scroll-area");
@@ -104,7 +262,7 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
     if (!li) return;
     const top = li.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
     scroller.scrollTo({ top: top - scroller.clientHeight / 2 + li.clientHeight / 2, behavior: "smooth" });
-  }, [active, lines]);
+  }, [active, rows, tr, ro]);
 
   if (state.status === "loading") {
     return (
@@ -139,10 +297,37 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
     );
   }
 
-  const cardLines = lines ? lines.map((l) => l.text) : (lyrics.plain ?? "").split(/\r?\n/);
+  const activeRow = rows[active];
+  const activeLine = activeRow?.kind === "line" ? activeRow.index : -1;
+  const nothingToTranslate = tr !== null && tr.every((l) => !l);
+
+  const tools = (
+    <div className="pointer-events-none sticky top-0 z-10 h-0">
+      <div className="flex justify-end gap-1.5 px-1 pt-2">
+        <Chip on={translate} busy={translated.status === "loading"} failed={translated.status === "error"} onClick={() => setLook({ lyricTranslate: !translate })}>
+          <TranslateIcon size={14} weight={translate ? "fill" : "regular"} /> {translated.status === "loading" ? t.nowPlaying.translating : t.nowPlaying.translate}
+        </Chip>
+        {canRomanize && (
+          <Chip on={romanize} busy={romanized.status === "loading"} failed={romanized.status === "error"} onClick={() => setLook({ lyricRomanize: !romanize })}>
+            <TextAaIcon size={14} weight={romanize ? "bold" : "regular"} /> {t.nowPlaying.romanize}
+          </Chip>
+        )}
+      </div>
+    </div>
+  );
+
+  const cardLines = texts;
   const credit = (
-    <div className="flex items-center justify-between gap-3 px-2 pt-6 pb-2">
-      <p className="text-xs text-fg-3">{t.nowPlaying.lyricsFrom(lyrics.source)}</p>
+    <div className="flex items-start justify-between gap-3 px-2 pt-6 pb-2">
+      <div className="flex min-w-0 flex-col gap-1 text-xs text-fg-3">
+        {translated.status === "error" && <p className="text-danger">{t.nowPlaying.translateFailed}</p>}
+        {nothingToTranslate && <p>{t.nowPlaying.alreadyInLanguage}</p>}
+        {lyrics.writers?.length ? <p>{t.nowPlaying.writtenBy(lyrics.writers.join(", "))}</p> : null}
+        <p>
+          {t.nowPlaying.lyricsFrom(lyrics.source)}
+          {lyrics.timing === "word" && ` · ${t.nowPlaying.wordSynced}`}
+        </p>
+      </div>
       <button
         type="button"
         onClick={() => setCarding(true)}
@@ -150,52 +335,123 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
       >
         <QuotesIcon size={14} weight="fill" /> {t.lyricCard.open}
       </button>
-      <LyricCardDialog open={carding} onClose={() => setCarding(false)} track={track} lines={cardLines} start={active} />
+      <LyricCardDialog open={carding} onClose={() => setCarding(false)} track={track} lines={cardLines} start={activeLine} />
     </div>
   );
 
   if (!lines) {
     return (
-      <div className="px-2 py-4">
-        <p className="pb-4 text-xs text-fg-3">{t.nowPlaying.notSynced}</p>
-        <p className={cn("leading-relaxed whitespace-pre-line text-fg", sizeClass, large && "font-semibold", center && "text-center")}>
-          {lyrics.plain}
-        </p>
-        {credit}
+      <div>
+        {tools}
+        <div className="px-2 py-4">
+          <p className="pr-48 pb-4 text-xs text-fg-3">{t.nowPlaying.notSynced}</p>
+          <div className={cn("leading-relaxed text-fg", sizeClass, large && "font-semibold", center && "text-center")}>
+            {texts.map((text, i) =>
+              text.trim() ? (
+                <p key={i} className="pb-1">
+                  {text}
+                  <Under roman={ro?.[i]} translation={tr?.[i]} active={false} />
+                </p>
+              ) : (
+                <p key={i} className="h-[1em]" />
+              ),
+            )}
+          </div>
+          {credit}
+        </div>
       </div>
     );
   }
 
   return (
-    <div className={cn(large ? "py-[30dvh]" : "py-[20vh]")}>
-      <ol ref={list} className="flex flex-col gap-1">
-        {lines.map((line, i) => (
-          <li key={i}>
-            <button
-              type="button"
-              onClick={() => {
-                handsOffUntil.current = 0;
-                seek(line.time);
-              }}
-              aria-label={t.nowPlaying.seekToLine(line.text || "♪")}
-              aria-current={i === active ? "true" : undefined}
-              className={cn(
-                "w-full rounded-[12px] px-2 py-1.5 font-semibold leading-snug tracking-tight transition-[color,opacity,transform,filter] duration-300 hover:bg-surface-3/60",
-                center ? "origin-center text-center" : "origin-left text-left",
-                sizeClass,
-                i === active ? "scale-[1.02] text-fg" : i < active ? "text-fg-3" : "text-fg-2 opacity-80",
-              )}
-              style={{
-                textShadow: glow && i === active ? "0 0 18px color-mix(in srgb, var(--accent) 70%, transparent)" : undefined,
-                filter: blur && active >= 0 && i !== active ? `blur(${Math.min(3, Math.abs(i - active)) * 0.7}px)` : undefined,
-              }}
-            >
-              {line.text || "♪"}
-            </button>
-          </li>
-        ))}
-      </ol>
-      {credit}
+    <div>
+      {tools}
+      <div className={cn(large ? "py-[30dvh]" : "py-[20vh]")}>
+        <ol ref={list} className="flex flex-col gap-1">
+          {rows.map((row, i) => {
+            const on = i === active;
+            if (row.kind === "break") {
+              return (
+                <li key={`b${i}`} aria-hidden="true">
+                  <div
+                    className={cn(
+                      "flex gap-2 overflow-hidden px-3 transition-[height,opacity] duration-300",
+                      center && "justify-center",
+                      on ? "h-10 items-center opacity-100" : "h-0 opacity-0",
+                    )}
+                    data-s={row.time}
+                    data-e={row.end}
+                  >
+                    {[0, 1, 2].map((d) => (
+                      <span key={d} className="lyric-dot size-2.5 rounded-full bg-fg transition-transform" style={{ "--i": d } as CSSProperties} />
+                    ))}
+                  </div>
+                </li>
+              );
+            }
+            const { line, index } = row;
+            const words = karaoke && on && line.words?.length ? line.words : null;
+            const bgWords = karaoke && on && line.bg?.words?.length ? line.bg.words : null;
+            const right = !center && line.side === "end";
+            const distance = active >= 0 ? Math.abs(i - active) : 0;
+            return (
+              <li key={i}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handsOffUntil.current = 0;
+                    seek(line.time);
+                  }}
+                  aria-label={t.nowPlaying.seekToLine(line.text)}
+                  aria-current={on ? "true" : undefined}
+                  className={cn(
+                    "flex w-full flex-col rounded-[12px] px-2 py-1.5 font-semibold leading-snug tracking-tight transition-[color,opacity,transform,filter] duration-300 hover:bg-surface-3/60",
+                    center ? "origin-center items-center text-center" : right ? "origin-right items-end pl-8 text-right" : "origin-left items-start text-left",
+                    !center && line.side !== "end" && lines.some((l) => l.side) && "pr-8",
+                    sizeClass,
+                    on ? "scale-[1.02] text-fg" : i < active ? "text-fg-3" : "text-fg-2 opacity-80",
+                  )}
+                  style={{
+                    filter:
+                      blur && active >= 0 && !on
+                        ? `blur(${Math.min(3, distance) * 0.7}px)`
+                        : glow && on
+                          ? "drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 60%, transparent))"
+                          : undefined,
+                  }}
+                >
+                  <span>{words ? <Words words={words} /> : line.text}</span>
+                  {line.bg && (
+                    <span className={cn("lyric-bg mt-0.5 text-[0.66em] font-medium", on ? "text-fg-2" : "text-fg-3")}>
+                      {bgWords ? <Words words={bgWords} /> : line.bg.text}
+                    </span>
+                  )}
+                  <Under roman={ro?.[index]} translation={tr?.[index]} active={on} />
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+        {credit}
+      </div>
     </div>
+  );
+}
+
+function Chip({ on, busy, failed, onClick, children }: { on: boolean; busy: boolean; failed: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      className={cn(
+        "pointer-events-auto flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold shadow-sm backdrop-blur-md transition-colors",
+        on ? "bg-fg text-bg" : "bg-surface-3/85 text-fg-2 hover:text-fg",
+        busy && "animate-pulse",
+        failed && on && "ring-1 ring-danger",
+      )}
+    >
+      {children}
+    </button>
   );
 }

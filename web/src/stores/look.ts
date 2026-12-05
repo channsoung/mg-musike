@@ -14,6 +14,8 @@ export const LYRIC_SIZES = ["s", "m", "l"] as const;
 export type LyricSize = (typeof LYRIC_SIZES)[number];
 export const LYRIC_ALIGNS = ["left", "center"] as const;
 export type LyricAlign = (typeof LYRIC_ALIGNS)[number];
+/** Languages offered for lyric translations ("" is the app's language). Google Translate codes. */
+export const TRANSLATE_TO = ["", "en", "km", "zh-CN", "ja", "ko", "th", "vi", "lo", "id", "hi", "fr", "es", "de", "pt", "ru"] as const;
 
 const KEY = "musike:look";
 
@@ -34,6 +36,14 @@ export interface Look {
   lyricGlow: boolean;
   /** Lines away from the sung one are blurred. */
   lyricBlur: boolean;
+  /** Karaoke: each word lights up as it's sung, when the lyrics have word timings. */
+  lyricWords: boolean;
+  /** A translation under each line. */
+  lyricTranslate: boolean;
+  /** The lyrics written in Latin letters under each line (Korean, Japanese, Khmer…). */
+  lyricRomanize: boolean;
+  /** The language to translate into; "" for the app's language. */
+  lyricTranslateTo: string;
 }
 
 const DEFAULTS: Look = {
@@ -47,6 +57,10 @@ const DEFAULTS: Look = {
   lyricAlign: "left",
   lyricGlow: false,
   lyricBlur: false,
+  lyricWords: true,
+  lyricTranslate: false,
+  lyricRomanize: false,
+  lyricTranslateTo: "",
 };
 
 function pick<T extends string>(list: readonly T[], v: unknown, fallback: T): T {
@@ -57,10 +71,11 @@ function read(): Look {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, unknown>;
     const out: Look = { ...DEFAULTS };
-    for (const k of ["wavy", "tint", "black", "calm", "haptics", "lyricGlow", "lyricBlur"] as const) if (typeof v[k] === "boolean") out[k] = v[k];
+    for (const k of ["wavy", "tint", "black", "calm", "haptics", "lyricGlow", "lyricBlur", "lyricWords", "lyricTranslate", "lyricRomanize"] as const) if (typeof v[k] === "boolean") out[k] = v[k];
     out.cover = pick(COVER_STYLES, v.cover, DEFAULTS.cover);
     out.lyricSize = pick(LYRIC_SIZES, v.lyricSize, DEFAULTS.lyricSize);
     out.lyricAlign = pick(LYRIC_ALIGNS, v.lyricAlign, DEFAULTS.lyricAlign);
+    if (typeof v.lyricTranslateTo === "string" && /^[a-zA-Z-]{0,10}$/.test(v.lyricTranslateTo)) out.lyricTranslateTo = v.lyricTranslateTo;
     return out;
   } catch {
     return { ...DEFAULTS };

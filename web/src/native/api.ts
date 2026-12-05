@@ -19,6 +19,7 @@ import { channelFeed, videoRadio } from "../../../server/src/channels";
 import { readPlaylist } from "../../../server/src/playlists";
 import { audiobooks, popular, topPodcasts } from "../../../server/src/charts";
 import { chorusStart } from "../../../server/src/chorus";
+import { romanizeLines, translateLines } from "../../../server/src/translate";
 import { explore, genreCover } from "../../../server/src/explore";
 import * as library from "../../../server/src/library";
 import { lyricsFor } from "../../../server/src/lyrics";
@@ -121,6 +122,8 @@ export const api: MusikeApi = {
       if (saved || (saved === null && !navigator.onLine)) return saved;
       return lyricsFor({ id: t.id, title: t.title, artist: t.artist, album: t.album, duration: t.duration }, getLang(), signal);
     }, signal),
+  translateLyrics: (lines, to, signal) => call(() => translateLines(lines, to, signal), signal),
+  romanizeLyrics: (lines, signal) => call(() => romanizeLines(lines, signal), signal),
   details: (id, signal) =>
     call(async () => {
       if (!VIDEO_ID.test(id)) throw fail(400, "invalidVideoId");

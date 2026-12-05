@@ -13,7 +13,7 @@ import {
   type SystemJob,
   type SystemMedia,
 } from "./apiTypes";
-import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Explore, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Explore, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, LyricsTranslation, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 // The HTTP backend: the Musike server (web app, desktop app). The Android build swaps this module for native/api.ts.
 export * from "./apiTypes";
@@ -85,6 +85,10 @@ export const api: MusikeApi = {
       `/api/lyrics/${t.id}?${new URLSearchParams({ title: t.title, artist: t.artist, album: t.album ?? "", duration: String(t.duration || 0) })}`,
       { signal },
     ).then((r) => r.lyrics),
+  translateLyrics: (lines: string[], to: string, signal?: AbortSignal) =>
+    request<LyricsTranslation>("/api/lyrics/translate", { method: "POST", json: { lines, to }, signal }),
+  romanizeLyrics: (lines: string[], signal?: AbortSignal) =>
+    request<LyricsTranslation>("/api/lyrics/translate", { method: "POST", json: { lines, romanize: true }, signal }),
   details: (id: string, signal?: AbortSignal) => request<VideoDetails>(`/api/details/${id}`, { signal }),
   channelFeed: (id: string, signal?: AbortSignal) => request<ChannelFeed>(`/api/channels/${id}/feed`, { signal }),
   followChannel: (c: FollowedChannel) => request<{ channels: FollowedChannel[] }>("/api/channels", { method: "POST", json: c }),

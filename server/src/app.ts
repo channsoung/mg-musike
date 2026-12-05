@@ -10,6 +10,7 @@ import { config } from "./config.js";
 import * as library from "./library.js";
 import { fileStorage } from "./libraryFile.js";
 import { lyricsFor } from "./lyrics.js";
+import { romanizeLines, translateLines } from "./translate.js";
 import { details, findVideoFor, radio, search, suggestions } from "./search.js";
 import { proxyStation, proxyStream, serveFile } from "./stream.js";
 import { chorusStart } from "./chorus.js";
@@ -144,6 +145,17 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
       langOf(req),
     );
     return { lyrics };
+  });
+
+  /** Lyric lines translated into `to`, or (romanize) written in Latin letters. */
+  app.post("/api/lyrics/translate", async (req, reply) => {
+    const { lines, to, romanize } = (req.body ?? {}) as { lines?: unknown; to?: unknown; romanize?: unknown };
+    if (!Array.isArray(lines)) return reply.code(400).send({ error: "lines" });
+    const clean = lines.map((l) => String(l ?? ""));
+    if (romanize) return romanizeLines(clean);
+    const lang = String(to ?? "en");
+    if (!/^[a-zA-Z-]{2,10}$/.test(lang)) return reply.code(400).send({ error: "to" });
+    return translateLines(clean, lang);
   });
 
   app.get("/api/suggest", async (req) => {

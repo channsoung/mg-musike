@@ -256,6 +256,32 @@ html[data-motion="calm"] *::after {
   animation: shimmer 1.6s linear infinite;
 }
 
+/*
+ * Karaoke lyrics: each word of the sung line fills from left to right as it's sung. --p (0 to 1) is set on every frame
+ * by components/Lyrics.tsx; the soft edge is 0.4em wide.
+ */
+.lyric-word {
+  --on: var(--fg);
+  --off: color-mix(in srgb, var(--fg) 35%, transparent);
+  background-image: linear-gradient(
+    90deg,
+    var(--on) calc(var(--p, 0) * (100% + 0.4em) - 0.4em),
+    var(--off) calc(var(--p, 0) * (100% + 0.4em))
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lyric-bg .lyric-word {
+  --on: var(--fg-2);
+  --off: color-mix(in srgb, var(--fg-2) 35%, transparent);
+}
+/* An instrumental break: three dots that fill one after another until the singing comes back. */
+.lyric-dot {
+  opacity: calc(0.25 + 0.75 * clamp(0, var(--p, 0) * 3 - var(--i), 1));
+  transform: scale(calc(0.75 + 0.25 * clamp(0, var(--p, 0) * 3 - var(--i), 1)));
+}
+
 /* Replay: the bar of the story page being shown fills up while it's on screen. */
 @keyframes replay-progress {
   from {

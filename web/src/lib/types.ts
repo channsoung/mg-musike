@@ -194,17 +194,43 @@ export interface AlbumPage {
   tracks: Track[];
 }
 
-/** One line of synced lyrics; time is in seconds from the start of the track. */
+/** One sung word (or syllable: no space at the end of its text then), in seconds from the start of the track. */
+export interface LyricWord {
+  time: number;
+  end: number;
+  text: string;
+}
+
+/** One line of synced lyrics (see server/src/lyrics.ts); time is in seconds from the start of the track. */
 export interface LyricLine {
   time: number;
   text: string;
+  end?: number;
+  /** Word timings, when the source has them (karaoke). */
+  words?: LyricWord[];
+  /** Background vocals sung with this line. */
+  bg?: { text: string; words?: LyricWord[] };
+  /** "end": sung by the second singer of a duet (shown on the other side). */
+  side?: "end";
+  /** The song part that starts here (Verse, Chorus…). */
+  part?: string;
 }
 
 /** A track's lyrics (see server/src/lyrics.ts): synced lines when the source has them, else plain text. */
 export interface Lyrics {
-  source: "LRCLIB" | "Unison" | "YouTube Music";
+  source: "BetterLyrics" | "LyricsPlus" | "LRCLIB" | "Unison" | "YouTube Music";
   synced: LyricLine[] | null;
   plain: string | null;
+  timing?: "word" | "line";
+  writers?: string[];
+}
+
+/** Lyrics lines in another language, or written in Latin letters (see server/src/translate.ts). */
+export interface LyricsTranslation {
+  /** One per line asked, "" where there was nothing to change. */
+  lines: string[];
+  /** The language the lyrics are in, as Google detected it ("ko", "ja"…). */
+  from: string;
 }
 
 /** A video's description and channel (see server/src/search.ts). */
