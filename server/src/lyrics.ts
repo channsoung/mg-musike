@@ -263,10 +263,21 @@ function synced(source: LyricsSource, lines: LyricLine[] | null, writers?: strin
 const NOISE =
   /\s*[([【]([^)\]】]*\b(official|video|audio|lyrics?|lyric video|mv|m\/v|hd|hq|4k|visuali[sz]er|explicit|clean|remaster(ed)?|live|color coded)\b[^)\]】]*)[)\]】]/gi;
 
+/**
+ * Where a song comes from rather than what it's called: "(From "Emily in Paris" Soundtrack)", "[Original Motion
+ * Picture Soundtrack]", "- From The Lion King". Lyrics databases list the song by its own name; with these left in
+ * they match a different entry (line timing only) or none at all.
+ */
+const ORIGIN =
+  /\s*[([](?:from|taken from|theme from|music from)\s[^)\]]*[)\]]|\s*[([][^)\]]*\b(?:soundtrack|o\.?s\.?t\.?|motion picture|original score)\b[^)\]]*[)\]]|\s+[-–—]\s+from\s.+$/gi;
+
+/** The title with every bracketed part gone ("Song (Acoustic) [2020]" → "Song"), to ask again when nothing matched. */
+export const bareTitle = (title: string) => title.replace(/\s*[([【][^)\]】]*[)\]】]/g, "").replace(/\s{2,}/g, " ").trim();
+
 /** Title and artist as a lyrics database would list them, from what YouTube shows. */
 export function cleanQuery(q: LyricsQuery): { title: string; artist: string } {
   let artist = q.artist.split(",")[0].replace(/\s*-\s*Topic$/i, "").replace(/VEVO$/i, "").trim();
-  let title = q.title.replace(NOISE, "").replace(/\s*\|.*$/, "").trim();
+  let title = q.title.replace(NOISE, "").replace(ORIGIN, "").replace(/\s*\|.*$/, "").trim();
   // "Artist - Song" from a video title. The channel's name often differs from the artist's ("Queen Official",
   // "LuisFonsiVEVO"), so the title's own artist wins.
   const dash = /^(.+?)\s+[-–—]\s+(.+)$/.exec(title);
@@ -276,6 +287,7 @@ export function cleanQuery(q: LyricsQuery): { title: string; artist: string } {
   }
   // "(feat. X)" or "[ft. X]" goes whole, brackets and all; a bare "feat. X" at the end too.
   title = title
+    .replace(ORIGIN, "")
     .replace(/\s*[([](?:ft|feat|featuring)\.?\s[^)\]]*[)\]]/gi, "")
     .replace(/\s*\b(ft|feat|featuring)\.?\s.*$/i, "")
     .replace(/["“”]/g, "")
@@ -410,18 +422,21 @@ async function lyricsPlus(title: string, artist: string, q: LyricsQuery, signal?
   const p = new URLSearchParams({ title, artist });
   if (q.duration) p.set("duration", String(Math.round(q.duration)));
   if (q.album) p.set("album", q.album);
+  let lineTimed: Lyrics | null = null;
   for (const host of LYRICS_PLUS) {
     try {
       const body = (await getJson(`${host}/v2/lyrics/get?${p}`, 8000, signal)) as Parameters<typeof parseLyricsPlus>[0] | null;
       if (!body) continue;
       const { lines, writers } = parseLyricsPlus(body);
       const found = synced("LyricsPlus", usable(lines), writers);
-      if (found) return found;
+      if (found?.timing === "word") return found;
+      // Line timing: kept, but the next mirror may have it word by word.
+      lineTimed ??= found;
     } catch {
       // The next mirror.
     }
   }
-  return null;
+  return lineTimed;
 }
 
 async function youtubeMusic(q: LyricsQuery, lang?: Lang): Promise<Lyrics | null> {
@@ -450,7 +465,14 @@ export async function lyricsFor(q: LyricsQuery, lang?: Lang, signal?: AbortSigna
     quiet(unison(title, artist, q, signal)),
     quiet(youtubeMusic(q, lang)),
   ]);
-  const timed = [better, plus, community, lrclib];
+  const timed: (Lyrics | null)[] = [better, plus, community, lrclib];
+  // No word timing yet: the word-timed sources once more with the bare title, since a leftover "(Remastered 2011)"
+  // or "(Acoustic)" is often all that kept them from the karaoke version.
+  const bare = bareTitle(title);
+  if (!timed.some((l) => l?.timing === "word") && bare && bare !== title) {
+    const [better2, plus2] = await Promise.all([quiet(betterLyrics(bare, artist, q, signal)), quiet(lyricsPlus(bare, artist, q, signal))]);
+    timed.unshift(better2, plus2);
+  }
   let found = timed.find((l) => l?.timing === "word") ?? timed.find((l) => l?.synced) ?? null;
   if (!found) {
     const searched = await quiet(lrclibSearch(title, artist, q, signal));

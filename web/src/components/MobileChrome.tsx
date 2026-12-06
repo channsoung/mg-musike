@@ -67,6 +67,13 @@ const PILL = 66;
 /** Frosted glass (Settings → Menu style): see-through, blurred and a little more colourful behind. */
 const GLASS = "bg-surface-2/55 backdrop-blur-2xl backdrop-saturate-150";
 
+/**
+ * Tucking and untucking the tab bar. Only transforms move (motion's layout animation: the bar is measured before and
+ * after, then scaled and moved between the two), so nothing is laid out again while it runs, which is what made the
+ * old width/height transition stutter on phones.
+ */
+const TUCK = { type: "spring", stiffness: 420, damping: 40, mass: 0.9 } as const;
+
 export function TabBar() {
   const t = useT();
   const small = useUi((s) => s.navSmall) && useAppearance.getState().shrinkNav;
@@ -78,29 +85,37 @@ export function TabBar() {
   const HereIcon = here?.Icon ?? SquaresFourIcon;
 
   return (
-    <nav
+    <motion.nav
       aria-label={t.nav.main}
-      style={small ? { width: PILL, height: PILL } : undefined}
+      layout
+      layoutDependency={`${small}${look}`}
+      transition={TUCK}
+      // Set here rather than as a class, so the layout animation keeps the corners round while it scales the bar.
+      style={{ ...(small ? { width: PILL, height: PILL } : {}), borderRadius: small ? PILL / 2 : look === "floating" ? 32 : 0 }}
       className={cn(
-        "fixed z-20 overflow-hidden transition-[width,height,left,bottom,border-radius,background-color,box-shadow] duration-500 ease-out-expo",
+        "fixed z-20 overflow-hidden transition-[background-color,box-shadow] duration-300",
         small
           ? cn(
-              "bottom-[calc(8px+env(safe-area-inset-bottom))] left-2 rounded-[33px] border border-line-strong shadow-[0_10px_30px_rgb(0_0_0/0.35)]",
+              "bottom-[calc(8px+env(safe-area-inset-bottom))] left-2 border border-line-strong shadow-[0_10px_30px_rgb(0_0_0/0.35)]",
               look === "solid" ? "bg-surface-2" : GLASS,
             )
           : look === "floating"
             ? cn(
-                "bottom-[calc(10px+env(safe-area-inset-bottom))] left-3 h-16 w-[calc(100%-24px)] rounded-[32px] border border-white/10 shadow-[0_12px_32px_rgb(0_0_0/0.4)]",
+                "bottom-[calc(10px+env(safe-area-inset-bottom))] left-3 h-16 w-[calc(100%-24px)] border border-white/10 shadow-[0_12px_32px_rgb(0_0_0/0.4)]",
                 GLASS,
               )
             : cn(
-                "bottom-0 left-0 h-[calc(64px+env(safe-area-inset-bottom))] w-full rounded-none border-t",
+                "bottom-0 left-0 h-[calc(64px+env(safe-area-inset-bottom))] w-full border-t",
                 look === "glass" ? "border-white/10 bg-bg/55 backdrop-blur-2xl backdrop-saturate-150" : "border-line bg-bg",
               ),
       )}
     >
-      {/* Full width even while the bar shrinks, so the tabs fade out instead of squeezing together. */}
-      <ul
+      {/* Always full width, and kept at its own size while the bar scales (layout), so the tabs fade out instead of
+          squeezing together. */}
+      <motion.ul
+        layout
+        layoutDependency={`${small}${look}`}
+        transition={TUCK}
         aria-hidden={small || undefined}
         style={{ width: look === "floating" ? "calc(100vw - 24px)" : "100vw" }}
         className={cn(
@@ -136,21 +151,25 @@ export function TabBar() {
             </NavLink>
           </li>
         ))}
-      </ul>
-      <button
+      </motion.ul>
+      <motion.button
+        layout
+        layoutDependency={`${small}${look}`}
+        transition={TUCK}
         type="button"
         onClick={() => setSmall(false)}
         aria-label={t.nav.showTabs}
         aria-hidden={!small || undefined}
         tabIndex={small ? undefined : -1}
+        style={{ width: PILL, height: PILL }}
         className={cn(
-          "absolute inset-0 grid place-items-center text-fg transition-opacity duration-200",
-          small ? "opacity-100 delay-150" : "pointer-events-none opacity-0",
+          "absolute bottom-0 left-0 grid place-items-center text-fg transition-opacity duration-200",
+          small ? "opacity-100 delay-100" : "pointer-events-none opacity-0",
         )}
       >
         <HereIcon size={26} weight="fill" />
-      </button>
-    </nav>
+      </motion.button>
+    </motion.nav>
   );
 }
 
@@ -167,6 +186,8 @@ export function MiniPlayer() {
   const look = useAppearance((s) => s.navStyle);
   const t = useT();
   const navigate = useNavigate();
+  // Hidden under Now Playing, so its cover isn't seen twice while the big one grows out of it.
+  const sheetOpen = useLocation().hash === NOW_PLAYING_HASH;
 
   // Swiped away: back as soon as something plays (a new track, or Play from a notification or headphones).
   const playing = status === "playing";
@@ -175,27 +196,33 @@ export function MiniPlayer() {
   }, [playing, track?.id, setHidden]);
 
   if (!track || hidden) return null;
+  // Where it normally sits above the tab bar, and how far down it moves to sit beside the tucked button.
+  const above = look === "floating" ? 82 : 72;
   const dismiss = () => {
     if (status === "playing" || status === "loading") toggle();
     setHidden(true);
   };
 
   return (
+    // The outer box moves (down by a transform, and its left edge); the inner one is the part you swipe.
+    <div
+      style={{
+        left: low ? PILL + 16 : 8,
+        bottom: `calc(${above}px + env(safe-area-inset-bottom))`,
+        transform: low ? `translateY(${above - 8}px)` : undefined,
+        opacity: sheetOpen ? 0 : 1,
+      }}
+      className="fixed right-2 z-20 transition-[transform,left,opacity] duration-500 ease-out-expo"
+    >
     <motion.div
-      style={{ left: low ? PILL + 16 : 8 }}
-      className={cn(
-        "fixed right-2 z-20 touch-pan-x transition-[left,bottom] duration-500 ease-out-expo",
-        low
-          ? "bottom-[calc(8px+env(safe-area-inset-bottom))]"
-          : look === "floating"
-            ? "bottom-[calc(82px+env(safe-area-inset-bottom))]"
-            : "bottom-[calc(72px+env(safe-area-inset-bottom))]",
-      )}
+      className="touch-pan-x"
       drag="y"
       dragConstraints={{ top: 0, bottom: 0 }}
-      dragElastic={{ top: 0.05, bottom: 0.8 }}
+      dragElastic={{ top: 0.25, bottom: 0.8 }}
       onDragEnd={(_, info) => {
         if (info.offset.y > 40 || info.velocity.y > 500) dismiss();
+        // Swiped up: open the player, as in other music apps.
+        else if (info.offset.y < -36 || info.velocity.y < -450) navigate({ hash: NOW_PLAYING_HASH });
       }}
     >
       <div className={cn("island p-1! shadow-[0_10px_30px_rgb(0_0_0/0.35)]", look !== "solid" && cn(GLASS, "border-white/10"))}>
@@ -210,7 +237,10 @@ export function MiniPlayer() {
             className="flex min-w-0 flex-1 items-center gap-3 text-left"
             aria-label={t.player.openNowPlaying(track.title)}
           >
-            <Artwork src={track.thumb} className="size-11 rounded-[10px]" />
+            {/* The cover Now Playing grows out of (see CoverMorph in NowPlaying.tsx). */}
+            <span data-mini-cover="" className="block size-11 shrink-0">
+              <Artwork src={track.thumb} className="size-11 rounded-[10px]" />
+            </span>
             <span className="min-w-0">
               <Marquee text={track.title} className="text-sm font-medium" />
               <span className={cn("block truncate text-xs", status === "error" ? "text-danger" : "text-fg-2")}>
@@ -243,6 +273,7 @@ export function MiniPlayer() {
         </div>
       </div>
     </motion.div>
+    </div>
   );
 }
 

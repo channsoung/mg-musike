@@ -9,8 +9,8 @@ import {
   VideoCameraSlashIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
-import { useEffect, useState, type ReactNode } from "react";
+import { animate, AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { useT } from "../i18n";
@@ -362,6 +362,57 @@ export function PanelDrawer() {
   );
 }
 
+/** The cover growing out of the mini player's: a spring, so it settles like something thrown rather than slid. */
+const GROW = { type: "spring", stiffness: 260, damping: 30, mass: 0.9 } as const;
+/** Everything else fades and rises into place a moment behind it. */
+const RISE = { duration: 0.34, delay: 0.07, ease: [0.16, 1, 0.3, 1] } as const;
+
+/**
+ * The phone player's cover, which on opening starts where the mini player's small cover is (`from`) and grows into
+ * place. Measured once it's laid out, then animated with transforms only (no re-layout per frame).
+ */
+function CoverMorph({
+  from,
+  onGrown,
+  children,
+  onPointerDown,
+}: {
+  from: DOMRect | null;
+  onGrown: () => void;
+  children: ReactNode;
+  onPointerDown: (e: PointerEvent) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!from || !el) return;
+    onGrown();
+    // The cover itself (square, or a video's frame) inside the box that gives it room.
+    const cover = (el.querySelector(".fit-square, .fit-wide, .fit-tall") as HTMLElement | null) ?? el;
+    const to = cover.getBoundingClientRect();
+    const frame = el.getBoundingClientRect();
+    if (!to.width) return;
+    el.style.transformOrigin = `${to.left - frame.left + to.width / 2}px ${to.top - frame.top + to.height / 2}px`;
+    const controls = animate(
+      el,
+      {
+        x: [from.left + from.width / 2 - (to.left + to.width / 2), 0],
+        y: [from.top + from.height / 2 - (to.top + to.height / 2), 0],
+        scale: [from.width / to.width, 1],
+      },
+      GROW,
+    );
+    return () => controls.stop();
+    // Only on opening: the rect is where the mini player's cover was at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div ref={box} className="stage-fit relative z-10 flex min-h-[120px] flex-1 touch-none items-center justify-center" onPointerDown={onPointerDown}>
+      {children}
+    </div>
+  );
+}
+
 /** Full-screen Now Playing for phones. Drag down (or Back) to close. */
 export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const track = usePlayer(selectCurrent);
@@ -369,6 +420,15 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
   const drag = useDragControls();
   const [view, setView] = useState<"player" | "lyrics" | "about" | "queue">("player");
   const t = useT();
+  // Opening from the mini player: where its cover is, for the big one to grow out of. Without one (it was swiped
+  // away, or motion is reduced) the player slides up as before.
+  const from = useMemo(
+    () => (open && !reduce ? (document.querySelector("[data-mini-cover]")?.getBoundingClientRect() ?? null) : null),
+    [open, reduce],
+  );
+  // The cover grows only on opening, not each time you come back to it from the lyrics or the queue.
+  const grown = useRef<DOMRect | null>(null);
+  const rise = from ? { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: RISE } : {};
 
   return createPortal(
     <AnimatePresence onExitComplete={() => setView("player")}>
@@ -377,7 +437,7 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
           role="dialog"
           aria-modal="true"
           aria-label={t.nowPlaying.title}
-          initial={reduce ? { opacity: 0 } : { y: "100%" }}
+          initial={reduce ? { opacity: 0 } : from ? { y: 0 } : { y: "100%" }}
           animate={{ y: 0, opacity: 1 }}
           exit={reduce ? { opacity: 0 } : { y: "100%" }}
           transition={{ type: "spring", stiffness: 380, damping: 36 }}
@@ -389,18 +449,21 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
           onDragEnd={(_, info) => {
             if (info.offset.y > 120 || info.velocity.y > 700) onClose();
           }}
-          className="fixed inset-0 z-40 flex flex-col overflow-clip bg-bg md:hidden"
+          className="fixed inset-0 z-40 flex flex-col overflow-clip md:hidden"
         >
-          <img
-            src={track.thumb || undefined}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-1/2 w-full scale-125 object-cover opacity-25 blur-3xl"
-          />
-          <div className="pointer-events-none absolute inset-0 bg-linear-to-b from-transparent via-bg/70 to-bg" />
+          {/* The background fades in behind the growing cover (or comes up with the sheet). */}
+          <motion.div
+            className="pointer-events-none absolute inset-0 bg-bg"
+            initial={from ? { opacity: 0 } : false}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.28, ease: "easeOut" }}
+          >
+            <img src={track.thumb || undefined} alt="" aria-hidden="true" className="absolute inset-0 h-1/2 w-full scale-125 object-cover opacity-25 blur-3xl" />
+            <div className="absolute inset-0 bg-linear-to-b from-transparent via-bg/70 to-bg" />
+          </motion.div>
 
           <div className="overlay-top relative flex min-h-0 flex-1 flex-col px-5">
-            <div className="flex h-14 touch-none items-center justify-between" onPointerDown={(e) => drag.start(e)}>
+            <motion.div {...rise} className="flex h-14 touch-none items-center justify-between" onPointerDown={(e) => drag.start(e)}>
               <IconButton label={t.common.close} onClick={onClose} className="-ml-2 text-fg">
                 <CaretDownIcon size={24} />
               </IconButton>
@@ -428,7 +491,7 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
                   <QueueIcon size={22} />
                 </IconButton>
               </div>
-            </div>
+            </motion.div>
 
             {view === "queue" ? (
               <div className="scroll-area -mx-3 flex-1 overflow-y-auto pb-6">
@@ -450,17 +513,21 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
               // phones the cover gets smaller instead of the buttons at the bottom being cut off. Scrolls only as a
               // last resort, on screens too short even for that.
               <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-[calc(16px+env(safe-area-inset-bottom))] [@media(max-height:720px)]:gap-3">
-                <div className="stage-fit flex min-h-[120px] flex-1 touch-none items-center justify-center" onPointerDown={(e) => drag.start(e)}>
+                <CoverMorph
+                  from={grown.current === from ? null : from}
+                  onGrown={() => (grown.current = from)}
+                  onPointerDown={(e) => drag.start(e)}
+                >
                   <Stage track={track} slot={SLOT.sheet} fit />
-                </div>
-                <div className="flex shrink-0 flex-col gap-4 [@media(max-height:720px)]:gap-3">
+                </CoverMorph>
+                <motion.div {...rise} className="flex shrink-0 flex-col gap-4 [@media(max-height:720px)]:gap-3">
                   <LyricPreview track={track} onOpen={() => setView("lyrics")} className="-mb-2" />
                   <TrackHeading track={track} large />
                   <Scrubber touch />
                   <Transport big />
                   <ModeSwitch className="justify-center" />
                   <PlayerExtras className="justify-center" radio />
-                </div>
+                </motion.div>
               </div>
             )}
           </div>
