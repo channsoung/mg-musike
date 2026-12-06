@@ -7,6 +7,7 @@ import {
   EyeIcon,
   EyeSlashIcon,
   HeartIcon,
+  InfoIcon,
   ListPlusIcon,
   MicrophoneStageIcon,
   PlayIcon,
@@ -36,6 +37,20 @@ import { toast, useUi } from "../stores/ui";
 import { Artwork } from "./Artwork";
 import { ProgressRing } from "./DownloadControls";
 import { Marquee } from "./Marquee";
+import { useListenTime, useTrackStats } from "./TrackDetails";
+
+/** Under the title in the phone menu: "4 plays · 12 min listened", once there's anything to say. */
+function StatsLine({ id }: { id: string }) {
+  const t = useT();
+  const listenTime = useListenTime();
+  const { plays, seconds } = useTrackStats(id);
+  if (!plays && seconds < 60) return null;
+  return (
+    <p className="truncate text-xs text-fg-3 tabular-nums">
+      {[plays ? t.trackMenu.playsShort(plays) : "", seconds >= 60 ? t.trackMenu.listenedShort(listenTime(seconds)) : ""].filter(Boolean).join(" · ")}
+    </p>
+  );
+}
 
 /** "Don't recommend": the song's artist, or the video's channel, out of radio, mixes and charts. */
 function BlockItem({ track, done }: { track: Track; done: () => void }) {
@@ -207,6 +222,7 @@ export function TrackMenu() {
   const menu = useUi((s) => s.menu);
   const close = useUi((s) => s.closeMenu);
   const openAddToPlaylist = useUi((s) => s.openAddToPlaylist);
+  const openDetails = useUi((s) => s.openDetails);
   const isFavorite = useLibrary((s) => (menu ? s.favorites.some((t) => t.id === menu.track.id) : false));
   const isMd = useMediaQuery(MD);
   const canDownload = useDownloads((s) => s.available);
@@ -281,6 +297,9 @@ export function TrackMenu() {
         </Item>
       )}
       <div className="mx-3 my-1 h-px bg-line" />
+      <Item icon={<InfoIcon size={18} />} onClick={() => openDetails(menu.track)}>
+        {t.trackMenu.details}
+      </Item>
       <MusicItems track={menu.track} done={close} />
       <ChannelItems track={menu.track} done={close} />
       <Item
@@ -332,6 +351,7 @@ export function TrackMenu() {
                   <div className="min-w-0">
                     <Marquee text={menu.track.title} className="font-medium" />
                     <p className="truncate text-sm text-fg-2">{menu.track.artist}</p>
+                    <StatsLine id={menu.track.id} />
                   </div>
                 </div>
                 <div className="mx-3 mb-1 h-px bg-line" />

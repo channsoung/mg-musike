@@ -64,10 +64,14 @@ export function useShrinkingNav(main: RefObject<HTMLElement | null>) {
 /** The tucked tab bar's button, and the mini player's height beside it. */
 const PILL = 66;
 
+/** Frosted glass (Settings → Menu style): see-through, blurred and a little more colourful behind. */
+const GLASS = "bg-surface-2/55 backdrop-blur-2xl backdrop-saturate-150";
+
 export function TabBar() {
   const t = useT();
   const small = useUi((s) => s.navSmall) && useAppearance.getState().shrinkNav;
   const setSmall = useUi((s) => s.setNavSmall);
+  const look = useAppearance((s) => s.navStyle);
   const { pathname } = useLocation();
   // The tucked button shows the page you're on (or a generic one on pages outside the four tabs).
   const here = tabs.find(({ to, end }) => (end ? pathname === to : pathname.startsWith(to)));
@@ -78,17 +82,29 @@ export function TabBar() {
       aria-label={t.nav.main}
       style={small ? { width: PILL, height: PILL } : undefined}
       className={cn(
-        "bar-blur fixed z-20 overflow-hidden transition-[width,height,left,bottom,border-radius,background-color,box-shadow] duration-500 ease-out-expo",
+        "fixed z-20 overflow-hidden transition-[width,height,left,bottom,border-radius,background-color,box-shadow] duration-500 ease-out-expo",
         small
-          ? "bottom-[calc(8px+env(safe-area-inset-bottom))] left-2 rounded-[33px] border border-line-strong bg-surface-2 shadow-[0_10px_30px_rgb(0_0_0/0.35)]"
-          : "bottom-0 left-0 h-[calc(64px+env(safe-area-inset-bottom))] w-full rounded-none border-t border-line bg-bg/85 backdrop-blur-xl",
+          ? cn(
+              "bottom-[calc(8px+env(safe-area-inset-bottom))] left-2 rounded-[33px] border border-line-strong shadow-[0_10px_30px_rgb(0_0_0/0.35)]",
+              look === "solid" ? "bg-surface-2" : GLASS,
+            )
+          : look === "floating"
+            ? cn(
+                "bottom-[calc(10px+env(safe-area-inset-bottom))] left-3 h-16 w-[calc(100%-24px)] rounded-[32px] border border-white/10 shadow-[0_12px_32px_rgb(0_0_0/0.4)]",
+                GLASS,
+              )
+            : cn(
+                "bottom-0 left-0 h-[calc(64px+env(safe-area-inset-bottom))] w-full rounded-none border-t",
+                look === "glass" ? "border-white/10 bg-bg/55 backdrop-blur-2xl backdrop-saturate-150" : "border-line bg-bg",
+              ),
       )}
     >
       {/* Full width even while the bar shrinks, so the tabs fade out instead of squeezing together. */}
       <ul
         aria-hidden={small || undefined}
+        style={{ width: look === "floating" ? "calc(100vw - 24px)" : "100vw" }}
         className={cn(
-          "absolute top-0 left-0 mx-auto grid h-16 w-screen grid-cols-4 transition-opacity duration-200 [&>li]:mx-auto [&>li]:w-full [&>li]:max-w-28",
+          "absolute top-0 left-0 mx-auto grid h-16 grid-cols-4 transition-opacity duration-200 [&>li]:mx-auto [&>li]:w-full [&>li]:max-w-28",
           small ? "pointer-events-none opacity-0" : "opacity-100 delay-100",
         )}
       >
@@ -148,6 +164,7 @@ export function MiniPlayer() {
   const openMenu = useUi((s) => s.openMenu);
   // Beside the tucked tab bar's button, on the bottom row, while the tabs are tucked away.
   const low = useUi((s) => s.navSmall) && useAppearance.getState().shrinkNav;
+  const look = useAppearance((s) => s.navStyle);
   const t = useT();
   const navigate = useNavigate();
 
@@ -168,7 +185,11 @@ export function MiniPlayer() {
       style={{ left: low ? PILL + 16 : 8 }}
       className={cn(
         "fixed right-2 z-20 touch-pan-x transition-[left,bottom] duration-500 ease-out-expo",
-        low ? "bottom-[calc(8px+env(safe-area-inset-bottom))]" : "bottom-[calc(72px+env(safe-area-inset-bottom))]",
+        low
+          ? "bottom-[calc(8px+env(safe-area-inset-bottom))]"
+          : look === "floating"
+            ? "bottom-[calc(82px+env(safe-area-inset-bottom))]"
+            : "bottom-[calc(72px+env(safe-area-inset-bottom))]",
       )}
       drag="y"
       dragConstraints={{ top: 0, bottom: 0 }}
@@ -177,8 +198,8 @@ export function MiniPlayer() {
         if (info.offset.y > 40 || info.velocity.y > 500) dismiss();
       }}
     >
-      <div className="island p-1! shadow-[0_10px_30px_rgb(0_0_0/0.35)]">
-        <div className="island-core relative flex h-14 items-center gap-3 overflow-hidden pr-1 pl-1.5">
+      <div className={cn("island p-1! shadow-[0_10px_30px_rgb(0_0_0/0.35)]", look !== "solid" && cn(GLASS, "border-white/10"))}>
+        <div className={cn("island-core relative flex h-14 items-center gap-3 overflow-hidden pr-1 pl-1.5", look !== "solid" && "bg-surface-3/40")}>
           <button
             type="button"
             onClick={() => navigate({ hash: NOW_PLAYING_HASH })}

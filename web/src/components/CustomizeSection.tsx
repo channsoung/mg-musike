@@ -4,7 +4,7 @@ import { inkFor } from "../lib/accent";
 import { loudnessOf } from "../lib/api";
 import { cn } from "../lib/format";
 import { usePlayer } from "../player/player";
-import { ACCENTS, useAppearance } from "../stores/appearance";
+import { ACCENTS, NAV_STYLES, useAppearance } from "../stores/appearance";
 import { useUi } from "../stores/ui";
 
 /** Ready-made accent swatches plus any colour from the system picker. */
@@ -86,6 +86,28 @@ export function SwitchRow({ label, body, checked, onChange }: { label: string; b
   );
 }
 
+/** A tiny phone bottom: a couple of list rows with the tab bar drawn in that style. */
+function NavStylePreview({ style }: { style: (typeof NAV_STYLES)[number] }) {
+  return (
+    <span aria-hidden="true" className="relative block h-12 w-full overflow-hidden rounded-[8px] bg-[linear-gradient(135deg,var(--accent),#7c3aed_60%,#0ea5e9)]">
+      <span className="absolute inset-x-2 top-1.5 h-1.5 rounded-full bg-white/50" />
+      <span className="absolute top-4.5 left-2 h-1.5 w-2/3 rounded-full bg-white/35" />
+      <span
+        className={cn(
+          "absolute flex items-center justify-around",
+          style === "solid" && "inset-x-0 bottom-0 h-3.5 bg-bg",
+          style === "glass" && "inset-x-0 bottom-0 h-3.5 bg-bg/45 backdrop-blur-sm",
+          style === "floating" && "inset-x-2 bottom-1 h-3.5 rounded-full bg-bg/50 ring-1 ring-white/25 backdrop-blur-sm",
+        )}
+      >
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className="size-1 rounded-full bg-fg/80" />
+        ))}
+      </span>
+    </span>
+  );
+}
+
 /** What the app shows: panels, sidebar, list columns and the Home sections. */
 export function LayoutSection() {
   const t = useT();
@@ -120,6 +142,30 @@ export function LayoutSection() {
         />
         <SwitchRow label={t.customize.albumColumn} checked={a.albumColumn} onChange={(v) => a.set({ albumColumn: v })} />
         <SwitchRow label={t.customize.texture} checked={a.texture} onChange={(v) => a.set({ texture: v })} />
+        <div className="flex flex-col gap-2 px-3 py-2.5">
+          <span>
+            <span className="block text-sm font-medium">{t.customize.navStyle}</span>
+            <span className="block text-xs text-fg-2">{t.customize.navStyleBody}</span>
+          </span>
+          <div role="radiogroup" aria-label={t.customize.navStyle} className="grid grid-cols-3 gap-2">
+            {NAV_STYLES.map((style) => (
+              <button
+                key={style}
+                type="button"
+                role="radio"
+                aria-checked={a.navStyle === style}
+                onClick={() => a.set({ navStyle: style })}
+                className={cn(
+                  "flex flex-col items-center gap-1.5 rounded-[12px] p-2 text-xs font-medium ring-1 transition-colors",
+                  a.navStyle === style ? "bg-accent/15 text-fg ring-accent" : "text-fg-2 ring-line hover:bg-surface-3",
+                )}
+              >
+                <NavStylePreview style={style} />
+                {t.customize.navStyles[style]}
+              </button>
+            ))}
+          </div>
+        </div>
         <SwitchRow label={t.customize.shrinkNav} body={t.customize.shrinkNavBody} checked={a.shrinkNav} onChange={(v) => a.set({ shrinkNav: v })} />
       </div>
 

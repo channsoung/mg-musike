@@ -46,6 +46,9 @@ interface UiState {
   /** Phones, with "Shrink the menu while scrolling" on: the tab bar is tucked into its button on the left. */
   navSmall: boolean;
   setNavSmall: (small: boolean) => void;
+  /** The song or video whose details (stats, description) are open. */
+  details: Track | null;
+  openDetails: (track: Track | null) => void;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
   openPanel: (tab: PanelTab) => void;
@@ -87,6 +90,7 @@ export const useUi = create<UiState>((set, get) => ({
   theater: false,
   miniHidden: false,
   navSmall: false,
+  details: null,
 
   setTheme: (theme) => {
     document.documentElement.dataset.theme = theme;
@@ -145,6 +149,7 @@ export const useUi = create<UiState>((set, get) => ({
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setTheater: (theater) => set({ theater }),
   setMiniHidden: (miniHidden) => set({ miniHidden }),
+  openDetails: (details) => set({ details, menu: null }),
   setNavSmall: (navSmall) => {
     if (get().navSmall !== navSmall) set({ navSmall });
   },

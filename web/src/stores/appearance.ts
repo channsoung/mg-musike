@@ -1,6 +1,16 @@
 import { create } from "zustand";
 import { accentCss, DEFAULT_ACCENT, isHex } from "../lib/accent";
 
+/**
+ * How the phone's tab bar (and the mini player over it) is drawn: an opaque bar, frosted glass over the page, or a
+ * glass pill floating above the bottom edge.
+ */
+export const NAV_STYLES = ["solid", "glass", "floating"] as const;
+export type NavStyle = (typeof NAV_STYLES)[number];
+
+/** Android's web view blurs slowly, so the app there starts with the solid bar (glass is still a choice away). */
+const onAndroid = () => (window as { Capacitor?: { getPlatform?: () => string } }).Capacitor?.getPlatform?.() === "android";
+
 /** How the app looks and what it shows, per device. The Now Playing panel lives in the UI store (it has a button too). */
 export interface Appearance {
   accent: string;
@@ -10,6 +20,7 @@ export interface Appearance {
   texture: boolean;
   /** Phones: scrolling down tucks the tab bar into a button on the left, scrolling up brings it back. */
   shrinkNav: boolean;
+  navStyle: NavStyle;
   homeShortcuts: boolean;
   homeRecent: boolean;
   homePopular: boolean;
@@ -23,6 +34,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   albumColumn: true,
   texture: true,
   shrinkNav: false,
+  navStyle: onAndroid() ? "solid" : "glass",
   homeShortcuts: true,
   homeRecent: true,
   homePopular: true,
@@ -50,8 +62,9 @@ export function cleanAppearance(input: unknown): Appearance {
   const v = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const out: Appearance = { ...DEFAULT_APPEARANCE };
   if (isHex(v.accent)) out.accent = v.accent.toLowerCase();
+  if (NAV_STYLES.includes(v.navStyle as NavStyle)) out.navStyle = v.navStyle as NavStyle;
   for (const k of Object.keys(DEFAULT_APPEARANCE) as (keyof Appearance)[]) {
-    if (k !== "accent" && typeof v[k] === "boolean") (out[k] as boolean) = v[k];
+    if (typeof DEFAULT_APPEARANCE[k] === "boolean" && typeof v[k] === "boolean") (out[k] as boolean) = v[k];
   }
   return out;
 }

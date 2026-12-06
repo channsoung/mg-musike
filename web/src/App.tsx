@@ -1,3 +1,4 @@
+import { useAppearance } from "./stores/appearance";
 import { MotionConfig } from "motion/react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLook } from "./stores/look";
@@ -10,6 +11,7 @@ import { TitleBar } from "./components/TitleBar";
 import { desktop } from "./lib/desktop";
 import { Toasts } from "./components/Toasts";
 import { TrackMenu } from "./components/TrackMenu";
+import { TrackDetails } from "./components/TrackDetails";
 import { FloatingVideo, Theater } from "./components/Video";
 import { MD, useMediaQuery } from "./hooks/useMediaQuery";
 import { useShortcuts } from "./hooks/useShortcuts";
@@ -85,6 +87,7 @@ export default function App() {
   const loadLibrary = useLibrary((s) => s.load);
   const loadSystem = useSystem((s) => s.load);
   const main = useRef<HTMLElement>(null);
+  const floatingNav = useAppearance((s) => s.navStyle === "floating");
 
   useShortcuts();
   useShrinkingNav(main);
@@ -167,7 +170,14 @@ export default function App() {
           ref={main}
           className={cn(
             "scroll-area relative min-w-0 flex-1 overflow-y-auto md:rounded-[20px] md:bg-surface-1 md:ring-1 md:ring-line",
-            hasTrack && !miniHidden ? "pb-[calc(152px+env(safe-area-inset-bottom))]" : "pb-[calc(88px+env(safe-area-inset-bottom))]",
+            // Room under the page for the mini player and tab bar (a floating bar sits a little higher).
+            hasTrack && !miniHidden
+              ? floatingNav
+                ? "pb-[calc(162px+env(safe-area-inset-bottom))]"
+                : "pb-[calc(152px+env(safe-area-inset-bottom))]"
+              : floatingNav
+                ? "pb-[calc(98px+env(safe-area-inset-bottom))]"
+                : "pb-[calc(88px+env(safe-area-inset-bottom))]",
             "md:pb-0",
           )}
         >
@@ -217,6 +227,7 @@ export default function App() {
       <FloatingVideo />
       <Theater />
       <TrackMenu />
+      <TrackDetails />
       <OnceOpened open={identifyOpen}>
         <IdentifyDialog />
       </OnceOpened>

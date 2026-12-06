@@ -18,6 +18,19 @@ export interface DayLog {
 }
 
 const KEY = "musike:listening";
+/** Days older than KEEP_DAYS, added together, so "Lifetime" still counts them. */
+const BEFORE_KEY = "musike:listening-before";
+
+/** Everything listened before the days still kept: totals, and since when. */
+export interface Before extends DayLog {
+  /** The first day ever counted ("2025-01-31"). */
+  from: string | null;
+}
+const EMPTY_BEFORE: Before = { s: 0, a: {}, song: 0, video: 0, from: null };
+/** Seconds listened to each song or video, ever (by id). */
+const TRACKS_KEY = "musike:track-time";
+/** Songs remembered; past this the least listened are forgotten. */
+const KEEP_TRACKS = 5000;
 const KEEP_DAYS = 400;
 const TICK = 10;
 
@@ -36,11 +49,50 @@ function read(): Record<string, DayLog> {
   }
 }
 
-interface ListeningState {
-  days: Record<string, DayLog>;
+function readBefore(): Before {
+  try {
+    const v = JSON.parse(localStorage.getItem(BEFORE_KEY) ?? "null") as Before | null;
+    return v && typeof v.s === "number" ? { ...EMPTY_BEFORE, ...v } : EMPTY_BEFORE;
+  } catch {
+    return EMPTY_BEFORE;
+  }
 }
 
-export const useListening = create<ListeningState>(() => ({ days: read() }));
+function readTracks(): Record<string, number> {
+  try {
+    const v = JSON.parse(localStorage.getItem(TRACKS_KEY) ?? "{}") as Record<string, unknown>;
+    return v && typeof v === "object" ? (Object.fromEntries(Object.entries(v).filter(([, n]) => typeof n === "number")) as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+interface ListeningState {
+  days: Record<string, DayLog>;
+  before: Before;
+  /** Seconds listened per track id. */
+  tracks: Record<string, number>;
+}
+
+export const useListening = create<ListeningState>(() => ({ days: read(), before: readBefore(), tracks: readTracks() }));
+
+/** How long you've listened to this song or video, on this device (seconds). */
+export const useTrackTime = (id: string) => useListening((s) => s.tracks[id] ?? 0);
+
+/** Adds a day that's being let go to the running total of older listening. */
+function retire(before: Before, key: string, day: DayLog): Before {
+  const a = { ...before.a };
+  for (const [who, n] of Object.entries(day.a ?? {})) a[who] = (a[who] ?? 0) + n;
+  // Only the 200 most-listened names are kept: the rest are a long tail of one-off plays.
+  const top = Object.entries(a).sort((x, y) => y[1] - x[1]).slice(0, 200);
+  return {
+    s: before.s + (day.s ?? 0),
+    song: before.song + (day.song ?? 0),
+    video: before.video + (day.video ?? 0),
+    a: Object.fromEntries(top),
+    from: before.from && before.from < key ? before.from : key,
+  };
+}
 
 function add(seconds: number) {
   const p = usePlayer.getState();
@@ -58,8 +110,15 @@ function add(seconds: number) {
   };
   // Oldest days go once there are more than a year's worth.
   const keys = Object.keys(days).sort();
-  for (const old of keys.slice(0, Math.max(0, keys.length - KEEP_DAYS))) delete days[old];
-  useListening.setState({ days });
+  let before = useListening.getState().before;
+  for (const old of keys.slice(0, Math.max(0, keys.length - KEEP_DAYS))) {
+    before = retire(before, old, days[old]!);
+    delete days[old];
+  }
+  let tracks = { ...useListening.getState().tracks, [track.id]: (useListening.getState().tracks[track.id] ?? 0) + seconds };
+  const ids = Object.keys(tracks);
+  if (ids.length > KEEP_TRACKS) tracks = Object.fromEntries(Object.entries(tracks).sort((x, y) => y[1] - x[1]).slice(0, KEEP_TRACKS));
+  useListening.setState(before === useListening.getState().before ? { days, tracks } : { days, before, tracks });
   unsaved = true;
 }
 
@@ -69,7 +128,10 @@ function save() {
   if (!unsaved) return;
   unsaved = false;
   try {
-    localStorage.setItem(KEY, JSON.stringify(useListening.getState().days));
+    const { days, before, tracks } = useListening.getState();
+    localStorage.setItem(KEY, JSON.stringify(days));
+    localStorage.setItem(TRACKS_KEY, JSON.stringify(tracks));
+    if (before.from) localStorage.setItem(BEFORE_KEY, JSON.stringify(before));
   } catch {
     /* storage full or off: counted for this session */
   }

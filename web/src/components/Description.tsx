@@ -72,7 +72,8 @@ function RichText({ text, onSeek }: { text: string; onSeek: (seconds: number) =>
   return <>{parts.map((p, i) => (typeof p === "string" ? <Fragment key={`t${i}`}>{p}</Fragment> : p))}</>;
 }
 
-function Body({ track }: { track: Track }) {
+/** Channel, views, chapters and the description text of a song or video (fetched when shown). */
+export function DescriptionBody({ track }: { track: Track }) {
   const t = useT();
   const state = useVideoDetails(track.id);
   const seek = usePlayer((s) => s.seek);
@@ -132,7 +133,7 @@ export function Description({ track, className }: { track: Track; className?: st
       </button>
       {open && (
         <div className="px-3 pb-3">
-          <Body track={track} />
+          <DescriptionBody track={track} />
         </div>
       )}
     </div>
@@ -145,7 +146,7 @@ export function DescriptionPage({ track }: { track: Track }) {
   return (
     <div className="flex flex-col gap-3 px-2 py-4">
       <p className="text-lg font-semibold tracking-tight">{t.nowPlaying.description}</p>
-      <Body track={track} />
+      <DescriptionBody track={track} />
     </div>
   );
 }
