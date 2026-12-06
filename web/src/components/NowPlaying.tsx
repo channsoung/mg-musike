@@ -72,8 +72,11 @@ function WatchVideo({ track }: { track: Track }) {
   );
 }
 
-/** Artwork or the live video, with a soft ambient glow from the cover behind it. */
-function Stage({ track, slot, className }: { track: Track; slot: number; className?: string }) {
+/**
+ * Artwork or the live video, with a soft ambient glow from the cover behind it. `fit`: sized to the room its
+ * `.stage-fit` parent has left (the phone player, where the controls under it come first).
+ */
+function Stage({ track, slot, className, fit = false }: { track: Track; slot: number; className?: string; fit?: boolean }) {
   const t = useT();
   const showsVideo = usePlayer((s) => s.mediaKind === "video");
   const aspect = usePlayer((s) => s.videoAspect);
@@ -88,7 +91,7 @@ function Stage({ track, slot, className }: { track: Track; slot: number; classNa
   // they have one, is a different recording that wouldn't line up with the song).
   if (pictureSource && showPicture && track.kind === "video") {
     return (
-      <DoubleTapSeek>
+      <DoubleTapSeek className={cn(fit && "fit-wide mx-auto w-full")}>
         <SyncedVideo track={track} />
       </DoubleTapSeek>
     );
@@ -98,18 +101,18 @@ function Stage({ track, slot, className }: { track: Track; slot: number; classNa
   if (showsVideo) {
     const portrait = aspect < 1;
     return (
-      <div className="flex justify-center">
+      <div className="flex w-full justify-center">
         <VideoSlot
           priority={slot}
           expandable
-          className={cn("rounded-[16px]", portrait ? "h-[min(52dvh,560px)]" : "w-full")}
+          className={cn("rounded-[16px]", portrait ? (fit ? "fit-tall" : "h-[min(52dvh,560px)]") : cn("w-full", fit && "fit-wide"))}
           style={{ aspectRatio: Math.min(16 / 9, Math.max(9 / 16, aspect)) }}
         />
       </div>
     );
   }
   return (
-    <DoubleTapSeek className={cn("mx-auto aspect-square w-full", className)}>
+    <DoubleTapSeek className={cn("mx-auto aspect-square w-full", fit && "fit-square", className)}>
       <img
         src={track.thumb || undefined}
         alt=""
@@ -174,9 +177,17 @@ function NameLink({ track, to, children }: { track: Track; to: "artist" | "album
 function TrackHeading({ track, large = false }: { track: Track; large?: boolean }) {
   const statusText = useStatusText();
   const status = usePlayer((s) => s.status);
+  const openMenu = useUi((s) => s.openMenu);
   return (
     <div className="flex items-center gap-3">
-      <div className="min-w-0 flex-1">
+      {/* Right click, or hold on phones: the song's menu. */}
+      <div
+        className="min-w-0 flex-1"
+        onContextMenu={(e) => {
+          e.preventDefault();
+          openMenu({ track, x: e.clientX, y: e.clientY });
+        }}
+      >
         <h2 className={cn("font-semibold tracking-tight", large ? "text-[22px] leading-tight" : "text-lg")}>
           <Marquee text={track.title} />
         </h2>
@@ -435,11 +446,14 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
                 </div>
               </div>
             ) : (
-              <div className="flex flex-1 flex-col justify-evenly gap-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
-                <div className="touch-none" onPointerDown={(e) => drag.start(e)}>
-                  <Stage track={track} slot={SLOT.sheet} className="max-w-[min(100%,46dvh)]" />
+              // The controls keep their full size and the cover (or video) takes whatever height is left, so on short
+              // phones the cover gets smaller instead of the buttons at the bottom being cut off. Scrolls only as a
+              // last resort, on screens too short even for that.
+              <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-[calc(16px+env(safe-area-inset-bottom))] [@media(max-height:720px)]:gap-3">
+                <div className="stage-fit flex min-h-[120px] flex-1 touch-none items-center justify-center" onPointerDown={(e) => drag.start(e)}>
+                  <Stage track={track} slot={SLOT.sheet} fit />
                 </div>
-                <div className="flex flex-col gap-4">
+                <div className="flex shrink-0 flex-col gap-4 [@media(max-height:720px)]:gap-3">
                   <LyricPreview track={track} onOpen={() => setView("lyrics")} className="-mb-2" />
                   <TrackHeading track={track} large />
                   <Scrubber touch />

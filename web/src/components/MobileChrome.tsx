@@ -65,6 +65,7 @@ export function MiniPlayer() {
   const toggle = usePlayer((s) => s.toggle);
   const hidden = useUi((s) => s.miniHidden);
   const setHidden = useUi((s) => s.setMiniHidden);
+  const openMenu = useUi((s) => s.openMenu);
   const t = useT();
   const navigate = useNavigate();
 
@@ -95,6 +96,10 @@ export function MiniPlayer() {
           <button
             type="button"
             onClick={() => navigate({ hash: NOW_PLAYING_HASH })}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              openMenu({ track, x: e.clientX, y: e.clientY });
+            }}
             className="flex min-w-0 flex-1 items-center gap-3 text-left"
             aria-label={t.player.openNowPlaying(track.title)}
           >

@@ -157,6 +157,30 @@ html[data-motion="calm"] *::after {
     scrollbar-color: var(--surface-4) transparent;
   }
 
+  /* Phone Now Playing: the cover or video fills the room the controls leave (see Stage in NowPlaying.tsx). */
+  .stage-fit {
+    container-type: size;
+  }
+  .fit-square {
+    max-width: min(100%, 46dvh);
+  }
+  .fit-wide {
+    max-width: 100%;
+  }
+  .fit-tall {
+    height: min(52dvh, 560px);
+  }
+  @supports (height: 1cqh) {
+    .fit-square {
+      max-width: min(100%, 100cqh);
+    }
+    .fit-wide {
+      max-width: min(100%, 177.78cqh);
+    }
+    .fit-tall {
+      height: min(560px, 100cqh);
+    }
+  }
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom);
   }

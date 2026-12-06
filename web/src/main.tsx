@@ -6,6 +6,7 @@ import { BrowserRouter } from "react-router";
 import { registerSW } from "virtual:pwa-register";
 import App from "./App";
 import { desktop } from "./lib/desktop";
+import { installLongPress } from "./lib/longPress";
 import "./styles.css";
 import "./tv/tv.css";
 import { installTvMode } from "./tv/tvMode";
@@ -15,6 +16,9 @@ if (!desktop) registerSW({ immediate: true });
 
 // Android TV: spatial D-pad navigation + 10-foot styling (no-op elsewhere).
 installTvMode();
+
+// Phones and tablets: hold a song (or the player) for its menu, as a right click does with a mouse.
+installLongPress();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

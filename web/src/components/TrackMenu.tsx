@@ -311,7 +311,7 @@ export function TrackMenu() {
               exit={{ opacity: 0, scale: 0.97 }}
               transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
               style={pos}
-              className="absolute w-64 origin-top-left rounded-2xl border border-line-strong bg-surface-2 p-1.5 shadow-[0_16px_48px_rgb(0_0_0/0.45)]"
+              className="scroll-area absolute max-h-[calc(100dvh-24px)] w-64 origin-top-left overflow-y-auto rounded-2xl border border-line-strong bg-surface-2 p-1.5 shadow-[0_16px_48px_rgb(0_0_0/0.45)]"
             >
               {content}
             </motion.div>
@@ -321,9 +321,11 @@ export function TrackMenu() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", stiffness: 420, damping: 40 }}
-              className="island safe-bottom absolute inset-x-0 bottom-0 rounded-b-none"
+              // Never taller than the screen under the status bar: on short phones the list scrolls instead of
+              // running off the top.
+              className="island safe-bottom absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-env(safe-area-inset-top)-16px)] flex-col rounded-b-none"
             >
-              <div className="island-core p-2">
+              <div className="island-core flex min-h-0 flex-col p-2">
                 <div className="mx-auto mt-1 mb-2 h-1 w-9 rounded-full bg-surface-4" />
                 <div className="flex items-center gap-3 px-3 pb-3">
                   <Artwork src={menu.track.thumb} className="size-12 rounded-[10px]" />
@@ -333,7 +335,7 @@ export function TrackMenu() {
                   </div>
                 </div>
                 <div className="mx-3 mb-1 h-px bg-line" />
-                {content}
+                <div className="scroll-area min-h-0 overflow-y-auto overscroll-contain">{content}</div>
               </div>
             </motion.div>
           )}
