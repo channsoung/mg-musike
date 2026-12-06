@@ -43,6 +43,9 @@ interface UiState {
   /** The phone's mini player was swiped away (it comes back with the next track that plays). */
   miniHidden: boolean;
   setMiniHidden: (hidden: boolean) => void;
+  /** Phones, with "Shrink the menu while scrolling" on: the tab bar is tucked into its button on the left. */
+  navSmall: boolean;
+  setNavSmall: (small: boolean) => void;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
   openPanel: (tab: PanelTab) => void;
@@ -83,6 +86,7 @@ export const useUi = create<UiState>((set, get) => ({
   settingsOpen: false,
   theater: false,
   miniHidden: false,
+  navSmall: false,
 
   setTheme: (theme) => {
     document.documentElement.dataset.theme = theme;
@@ -141,6 +145,9 @@ export const useUi = create<UiState>((set, get) => ({
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setTheater: (theater) => set({ theater }),
   setMiniHidden: (miniHidden) => set({ miniHidden }),
+  setNavSmall: (navSmall) => {
+    if (get().navSmall !== navSmall) set({ navSmall });
+  },
 }));
 
 export const toast = (message: string, tone?: Toast["tone"], action?: ToastAction) =>

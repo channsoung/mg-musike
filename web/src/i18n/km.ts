@@ -42,6 +42,7 @@ export const km: Messages = {
 
   nav: {
     main: "ការរុករកមេ",
+    showTabs: "បង្ហាញផ្ទាំង",
     home: "ទំព័រដើម",
     explore: "រុករក",
     search: "ស្វែងរក",
@@ -749,6 +750,8 @@ export const km: Messages = {
     compactSidebarBody: "តែរូបតំណាង មានកន្លែងច្រើនសម្រាប់មាតិកា",
     albumColumn: "ជួរឈរអាល់ប៊ុមក្នុងបញ្ជីបទ",
     texture: "វាយនភាពផ្ទៃខាងក្រោយ",
+    shrinkNav: "បង្រួមម៉ឺនុយពេលរំកិល",
+    shrinkNavBody: "ទូរសព្ទ៖ រំកិលចុះ ផ្ទាំងបង្រួមជាប៊ូតុងនៅខាងឆ្វេង រំកិលឡើង វាត្រឡប់មកវិញ",
     home: "ទំព័រដើម",
     homeShortcuts: "ផ្លូវកាត់",
     reset: "កំណត់ទៅលំនាំដើមវិញ",

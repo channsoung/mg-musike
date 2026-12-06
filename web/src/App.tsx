@@ -2,7 +2,7 @@ import { MotionConfig } from "motion/react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLook } from "./stores/look";
 import { Navigate, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router";
-import { MiniPlayer, TabBar } from "./components/MobileChrome";
+import { MiniPlayer, TabBar, useShrinkingNav } from "./components/MobileChrome";
 import { NowPlayingSheet, PanelDrawer, SidePanel } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
 import { Rail } from "./components/Rail";
@@ -87,6 +87,7 @@ export default function App() {
   const main = useRef<HTMLElement>(null);
 
   useShortcuts();
+  useShrinkingNav(main);
 
   // A link shared to the app: Search shows it, plays a song or video at once, and offers to import a playlist.
   useEffect(

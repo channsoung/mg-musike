@@ -8,6 +8,8 @@ export interface Appearance {
   compactSidebar: boolean;
   albumColumn: boolean;
   texture: boolean;
+  /** Phones: scrolling down tucks the tab bar into a button on the left, scrolling up brings it back. */
+  shrinkNav: boolean;
   homeShortcuts: boolean;
   homeRecent: boolean;
   homePopular: boolean;
@@ -20,6 +22,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   compactSidebar: false,
   albumColumn: true,
   texture: true,
+  shrinkNav: false,
   homeShortcuts: true,
   homeRecent: true,
   homePopular: true,

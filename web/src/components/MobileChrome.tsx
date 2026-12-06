@@ -1,7 +1,8 @@
-import { BooksIcon, CompassIcon, HouseIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
+import { BooksIcon, CompassIcon, HouseIcon, MagnifyingGlassIcon, SquaresFourIcon, XIcon } from "@phosphor-icons/react";
 import { motion } from "motion/react";
-import { useEffect } from "react";
-import { NavLink, useNavigate } from "react-router";
+import { useEffect, type RefObject } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router";
+import { useAppearance } from "../stores/appearance";
 import { useUi } from "../stores/ui";
 import { cn } from "../lib/format";
 import { useT } from "../i18n";
@@ -18,19 +19,85 @@ const tabs = [
   { to: paths.library, key: "library", Icon: BooksIcon, end: false },
 ] as const;
 
+/** Scrolled down this far in one go, the tabs tuck away; back up this far, they return. */
+const TUCK_AFTER = 24;
+const RETURN_AFTER = 16;
+
+/**
+ * "Shrink the menu while scrolling": follows the page's scrolling and tucks the tab bar into its button on the left
+ * while scrolling down (more room for the list), back to the full bar when scrolling up, near the top, or on another
+ * page.
+ */
+export function useShrinkingNav(main: RefObject<HTMLElement | null>) {
+  const on = useAppearance((s) => s.shrinkNav);
+  const setSmall = useUi((s) => s.setNavSmall);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    setSmall(false);
+  }, [pathname, on, setSmall]);
+
+  useEffect(() => {
+    const el = main.current;
+    if (!on || !el) return;
+    let last = el.scrollTop;
+    // How far the page has moved in the current direction (positive: down).
+    let travel = 0;
+    const onScroll = () => {
+      const y = el.scrollTop;
+      const moved = y - last;
+      last = y;
+      if (y < 40) {
+        travel = 0;
+        setSmall(false);
+        return;
+      }
+      travel = Math.sign(moved) === Math.sign(travel) ? travel + moved : moved;
+      if (travel > TUCK_AFTER) setSmall(true);
+      else if (travel < -RETURN_AFTER) setSmall(false);
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [on, main, setSmall]);
+}
+
+/** The tucked tab bar's button, and the mini player's height beside it. */
+const PILL = 66;
+
 export function TabBar() {
   const t = useT();
+  const small = useUi((s) => s.navSmall) && useAppearance.getState().shrinkNav;
+  const setSmall = useUi((s) => s.setNavSmall);
+  const { pathname } = useLocation();
+  // The tucked button shows the page you're on (or a generic one on pages outside the four tabs).
+  const here = tabs.find(({ to, end }) => (end ? pathname === to : pathname.startsWith(to)));
+  const HereIcon = here?.Icon ?? SquaresFourIcon;
+
   return (
     <nav
       aria-label={t.nav.main}
-      className="bar-blur safe-bottom fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg/85 backdrop-blur-xl"
+      style={small ? { width: PILL, height: PILL } : undefined}
+      className={cn(
+        "bar-blur fixed z-20 overflow-hidden transition-[width,height,left,bottom,border-radius,background-color,box-shadow] duration-500 ease-out-expo",
+        small
+          ? "bottom-[calc(8px+env(safe-area-inset-bottom))] left-2 rounded-[33px] border border-line-strong bg-surface-2 shadow-[0_10px_30px_rgb(0_0_0/0.35)]"
+          : "bottom-0 left-0 h-[calc(64px+env(safe-area-inset-bottom))] w-full rounded-none border-t border-line bg-bg/85 backdrop-blur-xl",
+      )}
     >
-      <ul className="mx-auto grid h-16 max-w-md grid-cols-4">
+      {/* Full width even while the bar shrinks, so the tabs fade out instead of squeezing together. */}
+      <ul
+        aria-hidden={small || undefined}
+        className={cn(
+          "absolute top-0 left-0 mx-auto grid h-16 w-screen grid-cols-4 transition-opacity duration-200 [&>li]:mx-auto [&>li]:w-full [&>li]:max-w-28",
+          small ? "pointer-events-none opacity-0" : "opacity-100 delay-100",
+        )}
+      >
         {tabs.map(({ to, key, Icon, end }) => (
           <li key={to}>
             <NavLink
               to={to}
               end={end}
+              tabIndex={small ? -1 : undefined}
               className={({ isActive }) =>
                 cn(
                   "relative flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors",
@@ -54,6 +121,19 @@ export function TabBar() {
           </li>
         ))}
       </ul>
+      <button
+        type="button"
+        onClick={() => setSmall(false)}
+        aria-label={t.nav.showTabs}
+        aria-hidden={!small || undefined}
+        tabIndex={small ? undefined : -1}
+        className={cn(
+          "absolute inset-0 grid place-items-center text-fg transition-opacity duration-200",
+          small ? "opacity-100 delay-150" : "pointer-events-none opacity-0",
+        )}
+      >
+        <HereIcon size={26} weight="fill" />
+      </button>
     </nav>
   );
 }
@@ -66,6 +146,8 @@ export function MiniPlayer() {
   const hidden = useUi((s) => s.miniHidden);
   const setHidden = useUi((s) => s.setMiniHidden);
   const openMenu = useUi((s) => s.openMenu);
+  // Beside the tucked tab bar's button, on the bottom row, while the tabs are tucked away.
+  const low = useUi((s) => s.navSmall) && useAppearance.getState().shrinkNav;
   const t = useT();
   const navigate = useNavigate();
 
@@ -83,7 +165,11 @@ export function MiniPlayer() {
 
   return (
     <motion.div
-      className="fixed inset-x-2 bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 touch-pan-x"
+      style={{ left: low ? PILL + 16 : 8 }}
+      className={cn(
+        "fixed right-2 z-20 touch-pan-x transition-[left,bottom] duration-500 ease-out-expo",
+        low ? "bottom-[calc(8px+env(safe-area-inset-bottom))]" : "bottom-[calc(72px+env(safe-area-inset-bottom))]",
+      )}
       drag="y"
       dragConstraints={{ top: 0, bottom: 0 }}
       dragElastic={{ top: 0.05, bottom: 0.8 }}
