@@ -34,6 +34,7 @@ import { ScrobbleSection } from "./ScrobbleSection";
 import { SoundSection } from "./SoundSection";
 import { AccentPicker, LayoutSection, SwitchRow } from "./CustomizeSection";
 import { Modal } from "./Modal";
+import { AppUpdateSection } from "./AppUpdate";
 
 function Segmented<T extends string>({
   label,
@@ -449,6 +450,7 @@ export function SettingsDialog() {
         <ScrobbleSection />
         <DiscordSection />
         <StorageSection />
+        <AppUpdateSection />
 
         <SyncSection />
 

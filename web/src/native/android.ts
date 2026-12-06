@@ -17,6 +17,16 @@ export const Device = registerPlugin<{
   addListener(event: "volume", handler: (data: { level: number; max: number }) => void): Promise<PluginListenerHandle>;
 }>("MusikeDevice");
 
+/** MusikeUpdatePlugin.java: downloads a newer APK and hands it to Android's installer. */
+export const Updater = registerPlugin<{
+  version(): Promise<{ name: string; code: number }>;
+  download(options: { url: string }): Promise<{ path: string }>;
+  canInstall(): Promise<{ allowed: boolean }>;
+  allowInstalls(): Promise<void>;
+  install(): Promise<void>;
+  addListener(event: "progress", handler: (data: { received: number; total: number }) => void): Promise<PluginListenerHandle>;
+}>("MusikeUpdate");
+
 // How the app fits into Android itself: Android TV, the Back button and the system bars.
 if (Capacitor.isNativePlatform()) {
   // Stylesheets tone down effects that are slow in Android's web view (see .bar-blur in styles.css).

@@ -98,6 +98,20 @@ export interface DeviceExtras {
   immersive(on: boolean, landscape: boolean): Promise<void>;
 }
 
+/** Updating the Android app from inside it (MusikeUpdatePlugin.java). */
+export interface AppUpdater {
+  /** The installed version, "2.0.4". */
+  version(): Promise<string>;
+  /** Downloads and checks the APK at `url`; `progress` gets 0–1 along the way. */
+  download(url: string, progress: (fraction: number) => void): Promise<void>;
+  /** Whether Android lets Musike install updates yet (it asks for that once). */
+  canInstall(): Promise<boolean>;
+  /** Opens Android's "Install unknown apps" setting for Musike. */
+  allowInstalls(): Promise<void>;
+  /** Hands the downloaded update to Android's installer, which asks to confirm. */
+  install(): Promise<void>;
+}
+
 export interface NativeEqualizer {
   /** `gains`: dB for each of `bands` (Hz); the phone maps them onto its own bands. */
   apply(settings: { enabled: boolean; bands: number[]; gains: number[] }): Promise<void>;

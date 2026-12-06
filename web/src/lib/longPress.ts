@@ -59,6 +59,14 @@ export function installLongPress() {
     cancel();
     swallow = e.defaultPrevented;
   });
+  // Nothing of the app's own took it: no browser menu either (no "Copy", "Save image"…), as in an app. Typing fields
+  // keep theirs (paste), and so does a right click on a link, for opening it elsewhere.
+  window.addEventListener("contextmenu", (e) => {
+    if (!e.isTrusted || e.defaultPrevented || !(e.target instanceof Element)) return;
+    if (e.target.closest("input, textarea, [contenteditable]:not([contenteditable='false']), .selectable")) return;
+    if ((e as PointerEvent).pointerType === "mouse" && e.target.closest("a[href]")) return;
+    e.preventDefault();
+  });
   window.addEventListener(
     "click",
     (e) => {

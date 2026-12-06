@@ -36,6 +36,7 @@ import "./stores/equalizer";
 import "./stores/releases";
 import "./stores/device";
 import "./stores/discord";
+import { AppUpdateDialog } from "./components/AppUpdate";
 
 // Pages other than Home, and the dialogs, load when first needed: a smaller app to start (phones especially).
 const Album = lazy(() => import("./views/Album"));
@@ -228,6 +229,7 @@ export default function App() {
       <Theater />
       <TrackMenu />
       <TrackDetails />
+      <AppUpdateDialog />
       <OnceOpened open={identifyOpen}>
         <IdentifyDialog />
       </OnceOpened>

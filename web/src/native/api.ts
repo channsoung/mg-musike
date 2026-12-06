@@ -31,9 +31,9 @@ import { countClick, searchStations, topStations } from "../../../server/src/sta
 import { details, findVideoFor, radio, search, suggestions } from "../../../server/src/search";
 import { HttpError, VIDEO_ID } from "../../../server/src/types";
 import { getLang, getT } from "../i18n";
-import { ApiError, type MusikeApi, type DeviceExtras, type NativeEqualizer, type SystemInfo } from "../lib/apiTypes";
+import { ApiError, type AppUpdater, type MusikeApi, type DeviceExtras, type NativeEqualizer, type SystemInfo } from "../lib/apiTypes";
 import type { Station } from "../lib/types";
-import { Device } from "./android";
+import { Device, Updater } from "./android";
 import { localLyrics, localSource, nativeDownloader, savedLoudness } from "./downloads";
 import { media } from "./media";
 import { openNativeVideo } from "./video";
@@ -231,6 +231,25 @@ export const deviceExtras: DeviceExtras | null =
         onHeadphones: (handler) => void Device.addListener("headphones", () => handler()).catch(() => {}),
         onVolume: (handler) => void Device.addListener("volume", (d) => handler(d.level, d.max)).catch(() => {}),
         immersive: (on, landscape) => Device.immersive({ on, landscape }).catch(() => {}),
+      }
+    : null;
+
+export const appUpdater: AppUpdater | null =
+  Capacitor.getPlatform() === "android"
+    ? {
+        version: () => Updater.version().then((v) => v.name),
+        download: async (url, progress) => {
+          const listening = await Updater.addListener("progress", ({ received, total }) => total > 0 && progress(received / total));
+          try {
+            await Updater.download({ url });
+            progress(1);
+          } finally {
+            void listening.remove();
+          }
+        },
+        canInstall: () => Updater.canInstall().then((r) => r.allowed),
+        allowInstalls: () => Updater.allowInstalls(),
+        install: () => Updater.install(),
       }
     : null;
 

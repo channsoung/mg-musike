@@ -167,6 +167,8 @@ export async function saveFile(name: string, text: string) {
 /** The browser and desktop app shape the sound with Web Audio (stores/equalizer.ts): no native equalizer. */
 export const nativeEqualizer: import("./apiTypes").NativeEqualizer | null = null;
 export const deviceExtras: import("./apiTypes").DeviceExtras | null = null;
+/** Updating the app from inside it: the Android app only (native/api.ts). */
+export const appUpdater: import("./apiTypes").AppUpdater | null = null;
 
 /** Only the Android app needs its own bridge to the system's media controls. */
 export const systemMedia: SystemMedia | null = null;
