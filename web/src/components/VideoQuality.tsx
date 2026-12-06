@@ -45,7 +45,7 @@ export function VideoQualityButton() {
         onClick={() => setOpen(true)}
         title={t.player.pictureQuality(shown)}
         aria-label={t.player.pictureQuality(shown)}
-        className="flex h-9 items-center gap-1.5 rounded-full px-3 font-mono text-[12px] font-semibold text-fg-2 ring-1 ring-line transition-colors hover:text-fg"
+        className="flex h-9 items-center gap-1.5 rounded-full px-3 font-mono text-[12px] font-semibold bg-fg/[0.07] text-fg-2 transition-colors hover:text-fg"
       >
         {quality === "auto" && <span className="font-sans font-medium">{t.player.qualityAuto}</span>}
         {shown}p

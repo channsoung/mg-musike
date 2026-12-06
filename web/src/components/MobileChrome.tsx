@@ -225,8 +225,9 @@ export function MiniPlayer() {
         else if (info.offset.y < -36 || info.velocity.y < -450) navigate({ hash: NOW_PLAYING_HASH });
       }}
     >
-      <div className={cn("island p-1! shadow-[0_10px_30px_rgb(0_0_0/0.35)]", look !== "solid" && cn(GLASS, "border-white/10"))}>
-        <div className={cn("island-core relative flex h-14 items-center gap-3 overflow-hidden pr-1 pl-1.5", look !== "solid" && "bg-surface-3/40")}>
+      {/* One smooth card, no outline: the surface (or frosted glass) and a soft shadow. */}
+      <div className={cn("overflow-hidden rounded-[20px] shadow-[0_10px_30px_rgb(0_0_0/0.4)]", look === "solid" ? "bg-surface-2" : GLASS)}>
+        <div className="relative flex h-[66px] items-center gap-3 pr-1.5 pl-2.5">
           <button
             type="button"
             onClick={() => navigate({ hash: NOW_PLAYING_HASH })}

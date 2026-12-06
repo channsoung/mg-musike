@@ -17,8 +17,8 @@ function Pill({ active, onClick, label, children }: { active?: boolean; onClick:
       aria-label={label}
       title={label}
       className={cn(
-        "flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium ring-1 transition-colors",
-        active ? "bg-accent-soft text-accent-text ring-accent/40" : "text-fg-2 ring-line hover:text-fg",
+        "flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium transition-colors",
+        active ? "bg-accent-soft text-accent-text" : "bg-fg/[0.07] text-fg-2 hover:bg-fg/[0.11] hover:text-fg",
       )}
     >
       {children}

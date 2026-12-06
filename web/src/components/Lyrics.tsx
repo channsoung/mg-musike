@@ -1,5 +1,7 @@
 import {
   ArrowCounterClockwiseIcon,
+  ArrowsInLineVerticalIcon,
+  CrosshairSimpleIcon,
   CaretLeftIcon,
   CaretRightIcon,
   MicrophoneStageIcon,
@@ -26,7 +28,7 @@ const SIZES = { s: ["text-[15px]", "text-[20px]"], m: ["text-[18px]", "text-[24p
 /** A line is shown as current this long before its time: the eye needs a moment to get there. */
 const LEAD = 0.25;
 /** After the listener scrolls the lyrics by hand, they stop following the song for this long. */
-const HANDS_OFF = 4000;
+const HANDS_OFF = 6000;
 /** Silence longer than this between lines (seconds) shows as an instrumental break. */
 const BREAK = 6;
 
@@ -34,6 +36,52 @@ type State = { status: "loading" } | { status: "ok"; lyrics: Lyrics | null } | {
 
 // Lyrics already fetched in this session, so reopening the view or the panel is instant.
 const memo = new Map<string, Lyrics | null>();
+
+/** Seconds a line takes per character, roughly, when the lyrics only say when it starts. */
+const PER_CHAR = 0.13;
+/** How long text takes to sing, in letters: a Chinese, Japanese or Korean character is a syllable, about three. */
+const sung = (text: string) => text.length + (text.match(/[぀-ヿ㐀-鿿가-힯]/g)?.length ?? 0) * 2;
+
+/**
+ * Word timing for lyrics that only time their lines, so they light up word by word too (as other players do): each
+ * line's words share its time in proportion to their length, from its start until it's sung out (about PER_CHAR a
+ * character, at most until the next line). An estimate, so the credit still says "line by line"; words the lyrics
+ * time themselves are never touched.
+ */
+export function withWords(lyrics: Lyrics | null): Lyrics | null {
+  if (!lyrics?.synced || lyrics.timing === "word") return lyrics;
+  const lines = lyrics.synced;
+  const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "word" }) : null;
+  const split = (text: string): string[] => {
+    if (!segmenter) return text.split(/(?<=\s)/);
+    const parts: string[] = [];
+    // Spaces and punctuation stay with the word before them, so the words join back into the line.
+    for (const s of segmenter.segment(text)) {
+      if (s.isWordLike || !parts.length) parts.push(s.segment);
+      else parts[parts.length - 1] += s.segment;
+    }
+    return parts;
+  };
+  return {
+    ...lyrics,
+    synced: lines.map((line, i) => {
+      if (line.words?.length || !line.text.trim()) return line;
+      const next = lines.slice(i + 1).find((l) => l.text.trim());
+      const room = (next ? next.time : line.time + 8) - line.time;
+      const length = Math.max(0.6, Math.min(room - 0.1, line.end !== undefined ? line.end - line.time : Math.max(1.2, sung(line.text) * PER_CHAR)));
+      const parts = split(line.text);
+      const weights = parts.map((p) => sung(p.trim()) + 1);
+      const total = weights.reduce((a, b) => a + b, 0);
+      let at = line.time;
+      const words: LyricWord[] = parts.map((text, k) => {
+        const time = at;
+        at += (weights[k]! / total) * length;
+        return { time, end: at, text };
+      });
+      return { ...line, words };
+    }),
+  };
+}
 
 export function useLyrics(track: Track): State {
   const [state, setState] = useState<State>(() =>
@@ -47,7 +95,8 @@ export function useLyrics(track: Track): State {
     const ctrl = new AbortController();
     api
       .lyrics(track, ctrl.signal)
-      .then((lyrics) => {
+      .then((found) => {
+        const lyrics = withWords(found);
         memo.set(track.id, lyrics);
         setState({ status: "ok", lyrics });
       })
@@ -260,14 +309,18 @@ function Under({ roman, translation, active }: { roman?: string; translation?: s
  * sung (karaoke), background vocals sit under their line, the second singer of a duet is on the other side, and long
  * instrumental parts show three filling dots. Translation and romanization go under each line. Plain lyrics are text.
  */
-export function LyricsView({ track, large = false }: { track: Track; large?: boolean }) {
+export function LyricsView({ track, large = false, onBrowse }: { track: Track; large?: boolean; onBrowse?: (browsing: boolean) => void }) {
   const t = useT();
   const state = useLyrics(track);
   const seek = usePlayer((s) => s.seek);
   const clock = useClock();
   const list = useRef<HTMLOListElement>(null);
   const handsOffUntil = useRef(0);
+  // Scrolled away by hand: "Back to the song" shows, and the player (when it hides in lyrics) comes back.
+  const [browsing, setBrowsing] = useState(false);
   const [carding, setCarding] = useState(false);
+  const hidePlayer = useLook((s) => s.lyricHidePlayer);
+  useEffect(() => onBrowse?.(browsing), [browsing, onBrowse]);
   const size = useLook((s) => s.lyricSize);
   const center = useLook((s) => s.lyricAlign === "center");
   const glow = useLook((s) => s.lyricGlow);
@@ -313,31 +366,53 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
     if (li) paint(li, clock() - shift);
   }, [active, karaoke]);
 
-  // Scrolling by hand (finger, wheel, keys) pauses following for a few seconds.
+  /** Puts the current line in the middle of the scroll area. */
+  const centre = useCallback((behavior: ScrollBehavior) => {
+    const ol = list.current;
+    const scroller = ol?.closest<HTMLElement>(".scroll-area");
+    const li = ol?.children[Math.max(0, activeRef.current)] as HTMLElement | undefined;
+    if (!scroller || !li) return;
+    const top = li.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    scroller.scrollTo({ top: top - scroller.clientHeight / 2 + li.clientHeight / 2, behavior });
+  }, []);
+
+  /** Following the song again: from "Back to the song", a tapped line, or a while after the last scroll. */
+  const follow = useCallback(() => {
+    handsOffUntil.current = 0;
+    setBrowsing(false);
+    centre("smooth");
+  }, [centre]);
+
+  // Scrolling by hand (finger, wheel) pauses following for a few seconds, and says so with "Back to the song".
   useEffect(() => {
-    const scroller = list.current?.closest(".scroll-area");
+    const scroller = list.current?.closest<HTMLElement>(".scroll-area");
     if (!scroller) return;
+    let timer = 0;
     const pause = () => {
       handsOffUntil.current = Date.now() + HANDS_OFF;
+      setBrowsing(true);
+      clearTimeout(timer);
+      timer = window.setTimeout(follow, HANDS_OFF);
     };
+    // The area growing or shrinking (the player hiding or coming back) keeps the line where it is, in the middle.
+    const resized = new ResizeObserver(() => {
+      if (Date.now() >= handsOffUntil.current) centre("instant");
+    });
+    resized.observe(scroller);
     scroller.addEventListener("touchmove", pause, { passive: true });
     scroller.addEventListener("wheel", pause, { passive: true });
     return () => {
+      clearTimeout(timer);
+      resized.disconnect();
       scroller.removeEventListener("touchmove", pause);
       scroller.removeEventListener("wheel", pause);
     };
-  }, [rows]);
+  }, [rows, follow, centre]);
 
   // Keep the current line in the middle (after a translation arrives too: the lines got taller).
   useEffect(() => {
-    const ol = list.current;
-    const scroller = ol?.closest<HTMLElement>(".scroll-area");
-    if (!ol || !scroller || Date.now() < handsOffUntil.current) return;
-    const li = ol.children[Math.max(0, active)] as HTMLElement | undefined;
-    if (!li) return;
-    const top = li.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-    scroller.scrollTo({ top: top - scroller.clientHeight / 2 + li.clientHeight / 2, behavior: "smooth" });
-  }, [active, rows, tr, ro]);
+    if (Date.now() >= handsOffUntil.current) centre("smooth");
+  }, [active, rows, tr, ro, centre]);
 
   if (state.status === "loading") {
     return (
@@ -390,6 +465,11 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
         {lines && (
           <Chip on={timing} busy={false} failed={false} onClick={() => setTiming(!timing)}>
             <TimerIcon size={14} weight={timing ? "fill" : "regular"} /> {t.nowPlaying.timing}
+          </Chip>
+        )}
+        {onBrowse && lines && (
+          <Chip on={hidePlayer} busy={false} failed={false} onClick={() => setLook({ lyricHidePlayer: !hidePlayer })}>
+            <ArrowsInLineVerticalIcon size={14} weight={hidePlayer ? "bold" : "regular"} /> {t.nowPlaying.hidePlayer}
           </Chip>
         )}
       </div>
@@ -482,6 +562,7 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
                   type="button"
                   onClick={() => {
                     handsOffUntil.current = 0;
+                    setBrowsing(false);
                     seek(line.time + shift);
                   }}
                   aria-label={t.nowPlaying.seekToLine(line.text)}
@@ -515,6 +596,21 @@ export function LyricsView({ track, large = false }: { track: Track; large?: boo
           })}
         </ol>
         {credit}
+      </div>
+      {/* Scrolled away from the sung line: one tap goes back to it, and the lyrics follow the song again. */}
+      <div className="pointer-events-none sticky bottom-6 z-10 flex h-0 items-end justify-center">
+        <button
+          type="button"
+          onClick={follow}
+          tabIndex={browsing ? 0 : -1}
+          aria-hidden={!browsing || undefined}
+          className={cn(
+            "flex h-10 items-center gap-2 rounded-full bg-fg px-4 text-sm font-semibold text-bg shadow-[0_8px_24px_rgb(0_0_0/0.35)] transition-[opacity,transform] duration-300 ease-out-expo active:scale-95",
+            browsing ? "pointer-events-auto translate-y-0 opacity-100" : "translate-y-3 opacity-0",
+          )}
+        >
+          <CrosshairSimpleIcon size={16} weight="bold" /> {t.nowPlaying.backToSong}
+        </button>
       </div>
     </div>
   );

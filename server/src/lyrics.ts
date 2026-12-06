@@ -418,17 +418,47 @@ export function parseLyricsPlus(body: {
   return { lines: lines.sort((a, b) => a.time - b.time), writers: body.metadata?.songWriters ?? [] };
 }
 
+/**
+ * LyricsPlus picks one copy of the lyrics by itself, and sometimes a line-timed one (Apple's) when a word-timed one of
+ * the same recording exists elsewhere (QQ Music's): "La Vie En Rose" from the Emily in Paris soundtrack is one. So a
+ * line-timed answer is followed by asking Apple Music and QQ Music by name, and a word-timed copy wins.
+ */
 async function lyricsPlus(title: string, artist: string, q: LyricsQuery, signal?: AbortSignal): Promise<Lyrics | null> {
+  const first = await lyricsPlusOnce(title, artist, q, {}, signal);
+  if (first?.timing === "word") return first;
+  // One at a time, and each tried twice: the service tends to turn away questions about a song it's still looking up.
+  for (const source of ["qq", "apple", "qq", "apple"]) {
+    const named = await lyricsPlusOnce(title, artist, q, { source, noAlbum: true }, signal).catch(() => null);
+    if (named?.timing === "word") return named;
+  }
+  return first;
+}
+
+/** Lyrics that go on past the end of the track are another recording's (a longer version, a remix). */
+const fits = (lyrics: Lyrics | null, q: LyricsQuery) => !lyrics?.synced || !q.duration || (lyrics.synced.at(-1)?.time ?? 0) <= q.duration + 5;
+
+async function lyricsPlusOnce(
+  title: string,
+  artist: string,
+  q: LyricsQuery,
+  ask: { source?: string; noAlbum?: boolean },
+  signal?: AbortSignal,
+): Promise<Lyrics | null> {
   const p = new URLSearchParams({ title, artist });
   if (q.duration) p.set("duration", String(Math.round(q.duration)));
-  if (q.album) p.set("album", q.album);
+  if (q.album && !ask.noAlbum) p.set("album", q.album);
+  if (ask.source) p.set("source", ask.source);
+  // Spaces as %20: LyricsPlus reads a "+" as a plus sign, so "La+Vie+En+Rose" finds nothing by source and can match
+  // a worse copy otherwise.
+  const query = p.toString().replace(/\+/g, "%20");
   let lineTimed: Lyrics | null = null;
   for (const host of LYRICS_PLUS) {
     try {
-      const body = (await getJson(`${host}/v2/lyrics/get?${p}`, 8000, signal)) as Parameters<typeof parseLyricsPlus>[0] | null;
+      const body = (await getJson(`${host}/v2/lyrics/get?${query}`, 8000, signal)) as Parameters<typeof parseLyricsPlus>[0] | null;
       if (!body) continue;
       const { lines, writers } = parseLyricsPlus(body);
       const found = synced("LyricsPlus", usable(lines), writers);
+      if (!fits(found, q)) continue;
       if (found?.timing === "word") return found;
       // Line timing: kept, but the next mirror may have it word by word.
       lineTimed ??= found;

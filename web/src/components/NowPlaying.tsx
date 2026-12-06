@@ -420,6 +420,9 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
   const drag = useDragControls();
   const [view, setView] = useState<"player" | "lyrics" | "about" | "queue">("player");
   const t = useT();
+  const hidePlayer = useLook((s) => s.lyricHidePlayer);
+  const [browsing, setBrowsing] = useState(false);
+  const tucked = hidePlayer && view === "lyrics" && !browsing;
   // Opening from the mini player: where its cover is, for the big one to grow out of. Without one (it was swiped
   // away, or motion is reduced) the player slides up as before.
   const from = useMemo(
@@ -499,14 +502,32 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
               </div>
             ) : view === "lyrics" || view === "about" ? (
               <div className="flex min-h-0 flex-1 flex-col pb-[calc(16px+env(safe-area-inset-bottom))]">
+                {/* What's playing, small, above the words: the cover, title and artist. */}
+                <motion.div {...rise} className="flex items-center gap-3 pt-1 pb-2">
+                  <Artwork src={track.thumb} className="size-12 shrink-0 rounded-[10px] shadow-[0_6px_18px_rgb(0_0_0/0.35)]" />
+                  <div className="min-w-0 flex-1">
+                    <Marquee text={track.title} className="text-[15px] font-semibold" />
+                    <p className="truncate text-[13px] text-fg-2">{track.artist}</p>
+                  </div>
+                  <FavoriteButton track={track} size="md" />
+                </motion.div>
                 <div className="scroll-area lyrics-mask -mx-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1">
-                  {view === "lyrics" ? <LyricsView track={track} large /> : <DescriptionPage track={track} />}
+                  {view === "lyrics" ? <LyricsView track={track} large onBrowse={setBrowsing} /> : <DescriptionPage track={track} />}
                 </div>
-                <div className="flex flex-col gap-3 pt-3">
-                  <TrackHeading track={track} />
-                  <Scrubber touch />
-                  <Transport big />
-                </div>
+                {/* Hidden in lyrics when that's chosen (Hide player), back while the lyrics are scrolled by hand. */}
+                <motion.div
+                  initial={false}
+                  animate={tucked ? { height: 0, opacity: 0 } : { height: "auto", opacity: 1 }}
+                  transition={{ type: "spring", stiffness: 380, damping: 38 }}
+                  className="overflow-hidden"
+                  aria-hidden={tucked || undefined}
+                  inert={tucked || undefined}
+                >
+                  <div className="flex flex-col gap-3 pt-3">
+                    <Scrubber touch />
+                    <Transport big />
+                  </div>
+                </motion.div>
               </div>
             ) : (
               // The controls keep their full size and the cover (or video) takes whatever height is left, so on short

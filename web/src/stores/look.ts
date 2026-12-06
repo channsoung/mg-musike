@@ -38,6 +38,8 @@ export interface Look {
   lyricBlur: boolean;
   /** Karaoke: each word lights up as it's sung, when the lyrics have word timings. */
   lyricWords: boolean;
+  /** Phone lyrics: the player's controls hide so the words get the room, and come back while scrolling. */
+  lyricHidePlayer: boolean;
   /** A translation under each line. */
   lyricTranslate: boolean;
   /** The lyrics written in Latin letters under each line (Korean, Japanese, Khmer…). */
@@ -60,6 +62,7 @@ const DEFAULTS: Look = {
   lyricGlow: false,
   lyricBlur: false,
   lyricWords: true,
+  lyricHidePlayer: false,
   lyricTranslate: false,
   lyricRomanize: false,
   lyricTranslateTo: "",
@@ -74,7 +77,7 @@ function read(): Look {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, unknown>;
     const out: Look = { ...DEFAULTS };
-    for (const k of ["wavy", "tint", "black", "calm", "haptics", "lyricGlow", "lyricBlur", "lyricWords", "lyricTranslate", "lyricRomanize", "lyricPreview"] as const) if (typeof v[k] === "boolean") out[k] = v[k];
+    for (const k of ["wavy", "tint", "black", "calm", "haptics", "lyricGlow", "lyricBlur", "lyricWords", "lyricHidePlayer", "lyricTranslate", "lyricRomanize", "lyricPreview"] as const) if (typeof v[k] === "boolean") out[k] = v[k];
     out.cover = pick(COVER_STYLES, v.cover, DEFAULTS.cover);
     out.lyricSize = pick(LYRIC_SIZES, v.lyricSize, DEFAULTS.lyricSize);
     out.lyricAlign = pick(LYRIC_ALIGNS, v.lyricAlign, DEFAULTS.lyricAlign);

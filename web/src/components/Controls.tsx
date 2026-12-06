@@ -265,7 +265,7 @@ export function ModeSwitch({ className }: { className?: string }) {
     if (!pictureSource && !nativeVideo) return null;
     return (
       <div className={cn("flex items-center gap-2", className)}>
-        <div role="radiogroup" aria-label={t.player.mode} className="flex rounded-full bg-surface-1 p-1 ring-1 ring-line">
+        <div role="radiogroup" aria-label={t.player.mode} className="flex rounded-full bg-fg/[0.07] p-1">
           <button type="button" role="radio" aria-checked={!picture.show} className={seg(!picture.show)} onClick={() => picture.setShow(false)}>
             <MusicNotesIcon size={15} /> {t.player.audio}
           </button>
@@ -281,7 +281,7 @@ export function ModeSwitch({ className }: { className?: string }) {
 
   return (
     <div className={cn("flex items-center gap-2", className)}>
-      <div role="radiogroup" aria-label={t.player.mode} className="flex rounded-full bg-surface-1 p-1 ring-1 ring-line">
+      <div role="radiogroup" aria-label={t.player.mode} className="flex rounded-full bg-fg/[0.07] p-1">
         <button type="button" role="radio" aria-checked={!preferVideo} className={seg(!preferVideo)} onClick={() => setPreferVideo(false)}>
           <MusicNotesIcon size={15} /> {t.player.audio}
         </button>
@@ -302,8 +302,8 @@ export function ModeSwitch({ className }: { className?: string }) {
           onClick={() => setQuality(quality === "sd" ? "hd" : "sd")}
           title={quality === "sd" ? t.player.toHd : t.player.toSd}
           className={cn(
-            "h-9 rounded-full px-3 font-mono text-[12px] font-semibold ring-1 transition-colors",
-            quality === "hd" ? "bg-accent-soft text-accent-text ring-accent/40" : "text-fg-2 ring-line hover:text-fg",
+            "h-9 rounded-full px-3 font-mono text-[12px] font-semibold transition-colors",
+            quality === "hd" ? "bg-accent-soft text-accent-text" : "bg-fg/[0.07] text-fg-2 hover:text-fg",
           )}
         >
           {quality === "hd" ? "HD" : "SD"}
@@ -325,7 +325,7 @@ function FullScreenButton() {
       onClick={() => setFull(true)}
       aria-label={t.player.fullScreen}
       title={t.player.fullScreen}
-      className="grid size-9 place-items-center rounded-full bg-surface-1 text-fg-2 ring-1 ring-line transition-colors hover:text-fg"
+      className="grid size-9 place-items-center rounded-full bg-fg/[0.07] text-fg-2 transition-colors hover:text-fg"
     >
       <ArrowsOutIcon size={17} />
     </button>
