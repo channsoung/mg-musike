@@ -533,7 +533,9 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
               // The controls keep their full size and the cover (or video) takes whatever height is left, so on short
               // phones the cover gets smaller instead of the buttons at the bottom being cut off. Scrolls only as a
               // last resort, on screens too short even for that.
-              <div className="scroll-area flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-[calc(16px+env(safe-area-inset-bottom))] [@media(max-height:720px)]:gap-3">
+              // Edge to edge (the page's side padding moved inside), so the cover's glow and the row of chips are only
+              // cut off by the screen itself, not by a box 20px in from it.
+              <div className="scroll-area -mx-5 flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto px-5 pb-[calc(16px+env(safe-area-inset-bottom))] [@media(max-height:720px)]:gap-3">
                 <CoverMorph
                   from={grown.current === from ? null : from}
                   onGrown={() => (grown.current = from)}
@@ -547,7 +549,10 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
                   <Scrubber touch />
                   <Transport big />
                   <ModeSwitch className="justify-center" />
-                  <PlayerExtras className="justify-center" radio />
+                  {/* Centred when they fit; wider than the screen, they slide sideways from edge to edge. */}
+                  <div className="no-scrollbar -mx-5 overflow-x-auto px-5">
+                    <PlayerExtras className="mx-auto w-max" radio />
+                  </div>
                 </motion.div>
               </div>
             )}
