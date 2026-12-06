@@ -49,13 +49,28 @@ library.useLibraryStorage(nativeStorage);
 const fail = (status: number, key: MsgKey) => new ApiError(status, tr(getLang(), msg(key)));
 
 /** Runs a server function and turns its errors into what the app expects, in the app's language. */
+/**
+ * A copy of what the server code returned, as the web app gets over HTTP. The server code here keeps the library in
+ * memory and hands out its own arrays: shared with a store, a change made on one side showed up on the other too (a
+ * new playlist, added to the library's list and then again by the store, appeared twice). Anything that can't be
+ * copied (it holds functions) is passed as it is.
+ */
+function detached<T>(value: T): T {
+  if (value === null || typeof value !== "object") return value;
+  try {
+    return structuredClone(value);
+  } catch {
+    return value;
+  }
+}
+
 async function call<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
   try {
     const result = await fn();
     // The work can't be cancelled midway, but a caller that gave up must not get the result.
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    return result;
+    return detached(result);
   } catch (e) {
     if (e instanceof HttpError) throw new ApiError(e.status, tr(getLang(), e.text), e.code);
     if (e instanceof ApiError || (e as Error).name === "AbortError") throw e;
@@ -116,12 +131,12 @@ export const api: MusikeApi = {
   podcasts: () => call(() => topPodcasts(getLang())),
   audiobooks: () => call(() => audiobooks(getLang())),
   videoFor: (t) => call(() => findVideoFor(t.id, t.title, t.artist, t.duration)),
-  lyrics: (t, signal) =>
+  lyrics: (t, signal, ask = {}) =>
     call(async () => {
-      // A downloaded track keeps the lyrics it was saved with, so they show offline too.
-      const saved = await localLyrics(t.id);
+      // A downloaded track keeps the lyrics it was saved with, so they show offline too (unless a source is picked).
+      const saved = ask.only ? null : await localLyrics(t.id);
       if (saved || (saved === null && !navigator.onLine)) return saved;
-      return lyricsFor({ id: t.id, title: t.title, artist: t.artist, album: t.album, duration: t.duration }, getLang(), signal);
+      return lyricsFor({ id: t.id, title: t.title, artist: t.artist, album: t.album, duration: t.duration }, getLang(), signal, { order: ask.sources, only: ask.only });
     }, signal),
   lyricsShift: (video, lines, song, length, signal) => call(() => videoLyricsShift(video, lines, { song, video: length }), signal),
   translateLyrics: (lines, to, signal) => call(() => translateLines(lines, to, signal), signal),

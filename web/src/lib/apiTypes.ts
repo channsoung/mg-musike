@@ -1,4 +1,4 @@
-import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Explore, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, LyricsTranslation, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Explore, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, LyricsTranslation, LyricsSource, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 /**
  * What the app needs from a backend. The web app and the desktop app talk to the Musike server over HTTP
@@ -159,7 +159,7 @@ export interface MusikeApi {
   /** The music video matching a song, or null when YouTube has none. */
   videoFor(t: Track): Promise<Track | null>;
   /** The track's lyrics, synced where a source has them; null when none has any. */
-  lyrics(t: Track, signal?: AbortSignal): Promise<Lyrics | null>;
+  lyrics(t: Track, signal?: AbortSignal, ask?: { only?: LyricsSource; sources?: LyricsSource[] }): Promise<Lyrics | null>;
   /** Seconds to add to a song's lyric times so they follow the music video `video` (0 when they already do). */
   lyricsShift(video: string, lines: { time: number; text: string }[], song: number, length: number, signal?: AbortSignal): Promise<number>;
   /** Lyric lines in the language `to`, one per line ("" where nothing changes). */

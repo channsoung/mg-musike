@@ -25,6 +25,9 @@ import { artistsOf } from "../lib/blocked";
 import { cn } from "../lib/format";
 import { paths } from "../lib/routes";
 import { SMART_IDS, smartTracks } from "../lib/smart";
+import { runRules } from "../lib/smartRules";
+import { useSmartLists } from "../stores/smartLists";
+import { SmartEditor } from "../components/SmartEditor";
 import { formatBytes, useDownloads } from "../stores/downloads";
 import { useLibrary } from "../stores/library";
 import { useListening } from "../stores/listening";
@@ -204,6 +207,17 @@ export default function Library() {
   );
   const downloads = useDownloads(useShallow((s) => ({ available: s.available, entries: s.entries })));
   const downloadList = Object.values(downloads.entries);
+  const smartLists = useSmartLists((s) => s.lists);
+  const mySmart = useMemo(
+    () =>
+      smartLists.map((l) => ({
+        id: l.id,
+        name: l.name,
+        tracks: runRules(l.rules, { history, favorites, downloads: Object.values(downloads.entries).map((e) => e.track) }),
+      })),
+    [smartLists, history, favorites, downloads.entries],
+  );
+  const [makingSmart, setMakingSmart] = useState(false);
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [open, setOpen] = useState(false);
@@ -283,6 +297,20 @@ export default function Library() {
       <section className="pt-8">
         <Heading>{t.smart.sectionTitle}</Heading>
         <ul className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 md:scroll-px-6 md:px-6">
+          {mySmart.map((s) => (
+            <li key={s.id} className="w-32 shrink-0 snap-start md:w-40">
+              <Link to={paths.smart(s.id)} className="group block">
+                <Cover
+                  kind={s.tracks.length >= 4 ? "playlist" : "smart"}
+                  tracks={s.tracks}
+                  iconSize={30}
+                  className="aspect-square w-full rounded-[14px] transition-transform group-active:scale-[0.97]"
+                />
+                <span className="mt-2 block truncate text-sm font-medium">{s.name}</span>
+                <span className="block truncate text-xs text-fg-2">{t.common.tracks(s.tracks.length)}</span>
+              </Link>
+            </li>
+          ))}
           {smart.map((s) => (
             <li key={s.id} className="w-32 shrink-0 snap-start md:w-40">
               <Link to={paths.smart(s.id)} className="group block">
@@ -297,7 +325,16 @@ export default function Library() {
               </Link>
             </li>
           ))}
+          <li className="w-32 shrink-0 snap-start md:w-40">
+            <button type="button" onClick={() => setMakingSmart(true)} className="group block w-full text-left">
+              <span className="grid aspect-square w-full place-items-center rounded-[14px] border-2 border-dashed border-line-strong text-fg-2 transition-transform group-active:scale-[0.97]">
+                <PlusIcon size={30} />
+              </span>
+              <span className="mt-2 block truncate text-sm font-medium">{t.smartEditor.create}</span>
+            </button>
+          </li>
         </ul>
+        <SmartEditor open={makingSmart} onClose={() => setMakingSmart(false)} onSaved={(id) => navigate(paths.smart(id))} />
       </section>
 
       {channels.length > 0 && (

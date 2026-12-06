@@ -4,6 +4,8 @@ import { artistsOf, withoutBlocked } from "../lib/blocked";
 import { plain } from "../lib/smart";
 import type { Blocked, Track } from "../lib/types";
 import { dayKey } from "./listening";
+import { useTaste } from "./taste";
+import { daylist, daylistSeeds, dayPartOf, type DayMix } from "../lib/dayMixes";
 
 /**
  * "Made for you": a few mixes a day, each started from one of the artists you play most (YouTube Music radio from
@@ -65,8 +67,11 @@ export const useMixes = create<MixState>((set, get) => ({
   status: "idle",
   mixes: read()?.mixes ?? [],
   load: async (history, blocked) => {
-    const seeds = mixSeeds(history, blocked);
-    const signature = seeds.map((s) => s.id).join(",") + "|" + blocked.map((b) => b.key).join(",");
+    const fromHistory = mixSeeds(history, blocked);
+    // Artists picked on the welcome screen fill in while History has fewer than MIXES artists of its own.
+    const picks = fromHistory.length < MIXES ? useTaste.getState().artists : [];
+    const signature =
+      fromHistory.map((s) => s.id).join(",") + "|" + picks.map((p) => p.id).join(",") + "|" + blocked.map((b) => b.key).join(",");
     const saved = read();
     const today = dayKey(Date.now());
     if (saved && saved.day === today && saved.seeds === signature) {
@@ -74,6 +79,19 @@ export const useMixes = create<MixState>((set, get) => ({
       return;
     }
     if (get().status === "loading") return;
+    const seeds = [...fromHistory];
+    if (picks.length) {
+      set({ status: "loading" });
+      const have = new Set(seeds.map((s) => artistsOf(s)[0]));
+      const extra = await Promise.all(
+        picks
+          .filter((p) => !have.has(p.name))
+          .slice(0, MIXES - seeds.length)
+          .map((p) => api.artist(p.id).then((page) => page.tracks.find((t) => t.kind !== "video") ?? null, () => null)),
+      );
+      seeds.push(...extra.filter((t): t is Track => !!t));
+      set({ status: "idle" });
+    }
     if (!seeds.length) {
       set({ mixes: [], status: "ready" });
       return;
@@ -102,3 +120,48 @@ export const useMixes = create<MixState>((set, get) => ({
     }
   },
 }));
+
+const DAYLIST_KEY = "musike:daylist";
+
+interface SavedDaylist {
+  /** Day and part of the day it was made for ("2026-12-06 evening"). */
+  when: string;
+  mix: DayMix | null;
+}
+
+/** The Daylist (lib/dayMixes.ts), remade when the part of the day changes; one radio call each time. */
+export const useDaylist = create<{ mix: DayMix | null; when: string; load: (history: Track[], blocked: Blocked[]) => Promise<void> }>(
+  (set, get) => {
+    let saved: SavedDaylist | null = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(DAYLIST_KEY) ?? "null") as SavedDaylist | null;
+    } catch {
+      /* made again */
+    }
+    let busy = false;
+    return {
+      mix: saved?.mix ?? null,
+      when: saved?.when ?? "",
+      load: async (history, blocked) => {
+        const now = new Date();
+        const when = `${dayKey(now.getTime())} ${dayPartOf(now.getHours())}`;
+        if (get().when === when || busy) return;
+        const seeds = daylistSeeds(history, blocked, now);
+        if (seeds.length < 3) return;
+        busy = true;
+        try {
+          const radio = await api.radio(seeds[0]!).catch(() => [] as Track[]);
+          const mix = daylist(seeds, radio, history, blocked);
+          set({ mix, when });
+          try {
+            localStorage.setItem(DAYLIST_KEY, JSON.stringify({ when, mix } satisfies SavedDaylist));
+          } catch {
+            /* made again next time */
+          }
+        } finally {
+          busy = false;
+        }
+      },
+    };
+  },
+);

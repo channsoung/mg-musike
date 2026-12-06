@@ -8,7 +8,7 @@ export const CARD_H = 1350;
 
 export type CardStyle = "cover" | "accent" | "dark";
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+export function loadImage(src: string): Promise<HTMLImageElement | null> {
   if (!src) return Promise.resolve(null);
   return new Promise((resolve) => {
     const img = new Image();
@@ -22,7 +22,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 /** Breaks text into lines that fit `width`, word by word (or character by character for scripts without spaces). */
-function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
+export function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): string[] {
   const words = /\s/.test(text) ? text.split(/\s+/) : [...text];
   const joiner = /\s/.test(text) ? " " : "";
   const out: string[] = [];
@@ -38,7 +38,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): strin
   return out;
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);

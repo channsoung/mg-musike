@@ -1,5 +1,7 @@
 import { ChorusButton } from "./ChorusButton";
-import { BookmarkSimpleIcon, CheckIcon, GaugeIcon, MoonIcon, PlayIcon, RadioIcon, TrashIcon } from "@phosphor-icons/react";
+import { BookmarkSimpleIcon, CheckIcon, GaugeIcon, WaveSineIcon, MoonIcon, PlayIcon, RadioIcon, TrashIcon } from "@phosphor-icons/react";
+import { isOff, useRemix } from "../stores/remix";
+import { RemixSheet } from "./RemixSheet";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { cn, formatTime } from "../lib/format";
@@ -132,7 +134,8 @@ export function PlayerExtras({ className, radio = false }: { className?: string;
   const setSpeed = usePlayer((s) => s.setSpeed);
   const setSleep = usePlayer((s) => s.setSleep);
   const startRadio = usePlayer((s) => s.startRadio);
-  const [menu, setMenu] = useState<"speed" | "sleep" | "bookmarks" | null>(null);
+  const [menu, setMenu] = useState<"speed" | "sleep" | "bookmarks" | "remix" | null>(null);
+  const remixed = useRemix((s) => !isOff(s));
   const duration = usePlayer((s) => s.duration);
   const allMarks = useLibrary((s) => s.bookmarks);
   const marks = track ? allMarks.filter((b) => b.track.id === track.id).sort((a, b) => a.position - b.position) : [];
@@ -149,6 +152,9 @@ export function PlayerExtras({ className, radio = false }: { className?: string;
     <div className={cn("flex items-center gap-2", className)}>
       <Pill active={rate !== 1} onClick={() => setMenu("speed")} label={t.player.speedFor(kind === "video")}>
         <GaugeIcon size={16} /> {rate === 1 ? "1×" : `${rate}×`}
+      </Pill>
+      <Pill active={remixed} onClick={() => setMenu("remix")} label={t.remix.title}>
+        <WaveSineIcon size={16} /> {t.remix.short}
       </Pill>
       <Pill active={sleeping} onClick={() => setMenu("sleep")} label={t.player.sleepTimer}>
         <MoonIcon size={16} weight={sleeping ? "fill" : "regular"} /> {sleepLabel}
@@ -183,6 +189,7 @@ export function PlayerExtras({ className, radio = false }: { className?: string;
         <p className="px-3 pt-2 text-xs text-fg-3">{t.player.speedNote}</p>
       </Modal>
 
+      <RemixSheet open={menu === "remix"} onClose={() => setMenu(null)} />
       {track && <BookmarksMenu open={menu === "bookmarks"} onClose={() => setMenu(null)} />}
 
       <Modal open={menu === "sleep"} onClose={() => setMenu(null)} title={t.player.sleepTimer}>

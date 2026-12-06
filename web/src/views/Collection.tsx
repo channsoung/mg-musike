@@ -1,4 +1,4 @@
-import { DotsThreeIcon, MagnifyingGlassIcon, PauseIcon, PencilSimpleIcon, PlayIcon, ShuffleIcon, TrashIcon } from "@phosphor-icons/react";
+import { DotsThreeIcon, MagnifyingGlassIcon, PauseIcon, PencilSimpleIcon, PlayIcon, ShareNetworkIcon, ShuffleIcon, TrashIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Cover, type CoverKind } from "../components/Cover";
@@ -13,6 +13,7 @@ import { shuffled } from "../lib/format";
 import { paths } from "../lib/routes";
 import type { Track } from "../lib/types";
 import { usePlayer } from "../player/player";
+import { useUi } from "../stores/ui";
 import { useLibrary } from "../stores/library";
 
 interface Props {
@@ -108,6 +109,11 @@ export default function Collection({ kind }: Props) {
           <ShuffleIcon size={24} />
         </IconButton>
         <DownloadAllButton tracks={tracks} />
+        {tracks.length > 0 && (
+          <IconButton label={t.shareCard.open} size="lg" onClick={() => useUi.getState().openShareCard({ kind: "playlist", name, tracks })}>
+            <ShareNetworkIcon size={22} />
+          </IconButton>
+        )}
         {kind === "playlist" && (
           <IconButton label={t.collection.more} size="lg" onClick={() => setMoreOpen(true)}>
             <DotsThreeIcon size={26} weight="bold" />

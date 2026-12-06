@@ -14,6 +14,12 @@ export interface Toast {
   action?: ToastAction;
 }
 
+/** A share card's subject: a song, a playlist, or a Replay period with its minutes and top songs. */
+export type ShareTarget =
+  | { kind: "song"; track: Track }
+  | { kind: "playlist"; name: string; tracks: Track[] }
+  | { kind: "replay"; period: string; minutes: number; tracks: Track[]; artists: string[] };
+
 export interface TrackMenuState {
   track: Track;
   /** Anchor point for the desktop popover. Mobile renders a bottom sheet instead. */
@@ -49,6 +55,9 @@ interface UiState {
   /** The song or video whose details (stats, description) are open. */
   details: Track | null;
   openDetails: (track: Track | null) => void;
+  /** What a share card is being made for (components/ShareCard.tsx). */
+  shareCard: ShareTarget | null;
+  openShareCard: (target: ShareTarget | null) => void;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
   openPanel: (tab: PanelTab) => void;
@@ -91,6 +100,7 @@ export const useUi = create<UiState>((set, get) => ({
   miniHidden: false,
   navSmall: false,
   details: null,
+  shareCard: null,
 
   setTheme: (theme) => {
     document.documentElement.dataset.theme = theme;
@@ -150,6 +160,7 @@ export const useUi = create<UiState>((set, get) => ({
   setTheater: (theater) => set({ theater }),
   setMiniHidden: (miniHidden) => set({ miniHidden }),
   openDetails: (details) => set({ details, menu: null }),
+  openShareCard: (shareCard) => set({ shareCard, menu: null }),
   setNavSmall: (navSmall) => {
     if (get().navSmall !== navSmall) set({ navSmall });
   },

@@ -1,4 +1,4 @@
-import type { Innertube } from "youtubei.js";
+import { YTMusic, type Innertube } from "youtubei.js";
 import { isLang, msg, type Lang } from "./i18n.js";
 import { cleanQuery } from "./lyrics.js";
 import { isExplicit, sized, text, toTrack, withClient } from "./search.js";
@@ -46,9 +46,21 @@ export interface ArtistPage {
   name: string;
   description: string;
   banner: string;
+  /** YouTube Music's own line, in the page's language: "153M monthly audience". Empty when it gives none. */
+  audience: string;
+  /** Subscribers, short: "13.7M". */
+  subscribers: string;
+  /** Views of all the artist's videos, or null. */
+  views: number | null;
   tracks: Track[];
   albums: AlbumCard[];
   singles: AlbumCard[];
+  /** Their music videos (and live performances), from the page's video rows. */
+  videos: Track[];
+  /** Rows of YouTube Music playlists, titled as the page titles them ("Featured on", "Playlists by …"). */
+  lists: { title: string; items: { id: string; title: string; subtitle: string; thumb: string; art: string }[] }[];
+  /** "Fans might also like". */
+  related: { id: string; name: string; info: string; thumb: string }[];
 }
 
 export interface AlbumPage {
@@ -325,11 +337,77 @@ async function allAlbums(shelf: any, lang: Lang): Promise<AlbumCard[]> {
   }
 }
 
+/** Plain text of a raw text object ({ runs } or { simpleText }). */
+const rawText = (t: any): string => (t?.runs ? t.runs.map((r: any) => r?.text ?? "").join("") : (t?.simpleText ?? "")).trim();
+
+/**
+ * An artist's numbers, from the raw page: the monthly audience under the name ("153M monthly audience"), the
+ * subscriber count on the Subscribe button, and the views in the About shelf ("7,495,298,056 views").
+ */
+function artistStats(data: any): { audience: string; subscribers: string; views: number | null } {
+  const header = data?.header?.musicImmersiveHeaderRenderer ?? data?.header?.musicVisualHeaderRenderer ?? {};
+  // The newer header shape has a second button (subscriptionButton2); either may carry the count.
+  const button = header.subscriptionButton?.subscribeButtonRenderer ?? header.subscriptionButton2?.subscribeButtonRenderer;
+  const sections: any[] = data?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents ?? [];
+  const about = sections.find((s) => s?.musicDescriptionShelfRenderer)?.musicDescriptionShelfRenderer;
+  // The digits alone, whatever the language groups them with.
+  const digits = rawText(about?.subheader).replace(/\D/g, "");
+  return {
+    audience: rawText(header.monthlyListenerCount),
+    subscribers:
+      rawText(button?.shortSubscriberCountText) ||
+      rawText(button?.subscriberCountText) ||
+      rawText(header.subscriptionButton2?.subscribeButtonRenderer?.subscriberCountWithSubscribeText),
+    views: digits.length >= 1 && digits.length <= 15 ? Number(digits) : null,
+  };
+}
+
+const LIST_ID = /^(PL|OLAK|RDCLAK)[\w-]{10,}$/;
+
+/**
+ * The artist page's other rows, told apart by what they hold (their titles are in the page's language): videos
+ * (music videos, live performances), playlists (featured on, their own) and artists (fans might also like).
+ */
+function artistRows(sections: any[]): Pick<ArtistPage, "videos" | "lists" | "related"> {
+  const videos: Track[] = [];
+  const lists: ArtistPage["lists"] = [];
+  const related: ArtistPage["related"] = [];
+  for (const section of sections) {
+    if (section?.type !== "MusicCarouselShelf") continue;
+    const items = itemsOf(section);
+    const kind = items[0]?.item_type;
+    if (kind === "video") {
+      for (const i of items) {
+        const t = toTrack(i, "video");
+        if (t && !videos.some((v) => v.id === t.id)) videos.push(t);
+      }
+    } else if (kind === "playlist") {
+      const found = items.flatMap((i: any) => {
+        const id = String(i?.id ?? i?.endpoint?.payload?.browseId ?? "").replace(/^VL/, "");
+        return LIST_ID.test(id) ? [{ id, title: text(i.title), subtitle: text(i.subtitle), ...imagesOf(i) }] : [];
+      });
+      if (found.length) lists.push({ title: text(section.header?.title), items: found });
+    } else if (kind === "artist") {
+      for (const i of items) {
+        const id = i?.id ?? i?.endpoint?.payload?.browseId;
+        if (typeof id !== "string" || !ARTIST_ID.test(id)) continue;
+        related.push({ id, name: text(i.title) || text(i.name), info: text(i.subtitle), thumb: imagesOf(i).thumb });
+      }
+    }
+  }
+  return { videos: uniqueTracks(videos).slice(0, 20), lists, related };
+}
+
 const artistPage = cached(30 * MINUTE, async (key): Promise<ArtistPage> => {
   const { lang, id } = parseKey(key);
-  const page = await withClient((yt) => yt.music.getArtist(id), lang).catch(() => {
+  // Asked for raw (as getArtist would) so the header's audience, which youtubei.js leaves out, can be read too.
+  const { page, raw } = await withClient(async (yt) => {
+    const raw: any = await yt.actions.execute("/browse", { browseId: id, client: "YTMUSIC" });
+    return { page: new YTMusic.Artist(raw, yt.actions), raw: raw.data };
+  }, lang).catch(() => {
     throw new HttpError(502, msg("artistUnavailable"));
   });
+  const stats = artistStats(raw);
   const header: any = page.header;
   const shelf: any = page.sections.find((s) => s.type === "MusicShelf");
   // Album shelves are told apart by what they hold, not by their (translated) titles: albums come first, then singles.
@@ -351,9 +429,11 @@ const artistPage = cached(30 * MINUTE, async (key): Promise<ArtistPage> => {
     name,
     description: text(header?.description),
     banner: typeof banner === "string" && banner.startsWith("https://") ? banner : "",
+    ...stats,
     tracks,
     albums,
     singles: releaseShelves[1] ? albumCards(itemsOf(releaseShelves[1])) : [],
+    ...artistRows(page.sections),
   };
 });
 

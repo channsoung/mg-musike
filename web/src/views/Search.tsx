@@ -12,7 +12,10 @@ import {
   XIcon,
 } from "@phosphor-icons/react";
 import { useExplicit } from "../stores/explicit";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { fold, matches, searchLibrary } from "../lib/librarySearch";
+import { useLibrary } from "../stores/library";
+import { useDownloads } from "../stores/downloads";
 import { Link, useSearchParams } from "react-router";
 import { AlbumGrid, ArtistGrid } from "../components/AlbumTiles";
 import { Artwork } from "../components/Artwork";
@@ -61,8 +64,8 @@ function videoIdFromUrl(text: string): string | null {
   }
 }
 
-type Kind = "song" | "video" | "youtube" | "album" | "artist";
-const KIND_PARAM: Record<Kind, string | null> = { song: null, video: "videos", youtube: "youtube", album: "albums", artist: "artists" };
+type Kind = "song" | "video" | "youtube" | "album" | "artist" | "library";
+const KIND_PARAM: Record<Kind, string | null> = { song: null, video: "videos", youtube: "youtube", album: "albums", artist: "artists", library: "library" };
 const kindOf = (param: string | null): Kind =>
   (Object.keys(KIND_PARAM) as Kind[]).find((k) => KIND_PARAM[k] !== null && KIND_PARAM[k] === param) ?? "song";
 
@@ -138,7 +141,43 @@ export default function Search() {
     return () => clearTimeout(timer);
   }, [text]);
 
+  // What's already yours, searched on this device as you type (no waiting for the network).
+  const favorites = useLibrary((s) => s.favorites);
+  const playlists = useLibrary((s) => s.playlists);
+  const history = useLibrary((s) => s.history);
+  const downloadEntries = useDownloads((s) => s.entries);
+  const mine = useMemo(
+    () =>
+      linkId
+        ? { playlists: [], tracks: [] }
+        : searchLibrary(text, { favorites, playlists, history, downloads: Object.values(downloadEntries).map((e) => e.track) }),
+    [text, linkId, favorites, playlists, history, downloadEntries],
+  );
+  // The artist the search names, shown on top of the songs ("Adele" → Adele's page), as other music apps do.
+  const [topArtist, setTopArtist] = useState<ArtistCard | null>(null);
   useEffect(() => {
+    setTopArtist(null);
+    if (!q || kind !== "song" || linkId) return;
+    const ctrl = new AbortController();
+    api
+      .searchArtists(q, ctrl.signal)
+      .then((list) => {
+        const first = list[0];
+        // Only when the search is really for them: "adele hello" still counts, "hello" doesn't.
+        if (first && (matches(q, first.name) || fold(first.name) === fold(q))) setTopArtist(first);
+      })
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [q, kind, linkId]);
+
+  useEffect(() => {
+    if (kind === "library") {
+      setResults(null);
+      setAlbums(null);
+      setArtists(null);
+      setState("idle");
+      return;
+    }
     if (!q) {
       setResults(null);
       setAlbums(null);
@@ -340,6 +379,7 @@ export default function Search() {
               {tab("youtube", t.search.youtube)}
               {tab("album", t.search.albums)}
               {tab("artist", t.search.artists)}
+              {tab("library", t.search.library)}
             </div>
             <span className="flex-1" />
             <div className="flex items-center gap-1">
@@ -456,11 +496,72 @@ export default function Search() {
           />
         )}
 
+        {/* Library tab: playlists and tracks of yours that match, as you type. */}
+        {!linkId && kind === "library" && text.trim() && (
+          mine.playlists.length || mine.tracks.length ? (
+            <div className="flex flex-col gap-4">
+              {mine.playlists.length > 0 && (
+                <div className="flex flex-col gap-1 px-2 md:px-3">
+                  {mine.playlists.map((p) => (
+                    <Link
+                      key={p.id}
+                      to={paths.playlist(p.id)}
+                      className="flex items-center gap-3 rounded-[14px] p-2 transition-colors hover:bg-surface-2"
+                    >
+                      <Artwork src={p.tracks[0]?.thumb} className="size-12 rounded-[10px]" />
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{p.name}</span>
+                        <span className="block text-xs text-fg-2">{t.search.playlistOf(p.tracks.length)}</span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+              {mine.tracks.length > 0 && <TrackList tracks={mine.tracks.slice(0, 100)} />}
+            </div>
+          ) : (
+            <EmptyState icon={<MagnifyingGlassIcon size={28} />} title={t.search.nothingFound} body={t.search.nothingInLibrary(text.trim())} />
+          )
+        )}
+
+        {/* On top of the songs: the artist searched for, and a few of your own matches. */}
+        {!linkId && (kind === "song" || kind === "video") && q && (topArtist || mine.tracks.length > 0) && (
+          <div className="flex flex-col gap-3 pb-3">
+            {topArtist && (
+              <Link
+                to={paths.artist(topArtist.id)}
+                state={{ name: topArtist.name }}
+                className="mx-2 flex items-center gap-3 rounded-[18px] bg-surface-1 p-3 transition-colors hover:bg-surface-2 md:mx-3"
+              >
+                <Artwork src={topArtist.thumb} className="size-16 shrink-0 rounded-full" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[17px] font-semibold">{topArtist.name}</span>
+                  {topArtist.info && <span className="block truncate text-xs text-fg-2">{topArtist.info}</span>}
+                </span>
+                <ArrowRightIcon size={18} className="shrink-0 text-fg-3" />
+              </Link>
+            )}
+            {mine.tracks.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between px-4 pb-1 md:px-5">
+                  <h2 className="text-sm font-semibold text-fg-2">{t.search.inLibrary}</h2>
+                  {mine.tracks.length > 3 && (
+                    <button type="button" onClick={() => setQuery(text || q, "library")} className="text-sm font-medium text-accent-text">
+                      {t.search.seeAll(mine.tracks.length)}
+                    </button>
+                  )}
+                </div>
+                <TrackList tracks={mine.tracks.slice(0, 3)} />
+              </div>
+            )}
+          </div>
+        )}
+
         {!linkId && state === "ok" && results && results.length > 0 && (
           <TrackList tracks={hideExplicit ? results.filter((r) => !r.explicit) : results} showAlbum={kind === "song"} />
         )}
 
-        {!linkId && state === "idle" && identified.length > 0 && (
+        {!linkId && state === "idle" && !(kind === "library" && text.trim()) && identified.length > 0 && (
           <div className="flex flex-col gap-2 px-2 pb-6 md:px-3">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold tracking-tight">{t.identify.recent}</h2>
@@ -489,7 +590,7 @@ export default function Search() {
           </div>
         )}
 
-        {!linkId && state === "idle" && (
+        {!linkId && state === "idle" && !(kind === "library" && text.trim()) && (
           <div className="px-2 md:px-3">
             {recent.length > 0 ? (
               <div className="flex flex-col gap-3">

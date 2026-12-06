@@ -56,6 +56,8 @@ function read(): Saved {
 const webAudioPossible = typeof AudioContext !== "undefined" && audioClock instanceof HTMLMediaElement;
 let ctx: AudioContext | null = null;
 let filters: BiquadFilterNode[] = [];
+/** The end of the chain, before the speakers: stores/remix.ts routes it through its effects. */
+let tail: GainNode | null = null;
 
 function buildGraph(): boolean {
   if (ctx) return true;
@@ -71,7 +73,9 @@ function buildGraph(): boolean {
       return f;
     });
     filters.slice(0, -1).forEach((f, i) => f.connect(filters[i + 1]!));
-    filters[filters.length - 1]!.connect(ctx.destination);
+    tail = ctx.createGain();
+    filters[filters.length - 1]!.connect(tail);
+    tail.connect(ctx.destination);
     for (const el of [audioClock, videoEl]) ctx.createMediaElementSource(el).connect(filters[0]!);
     // A context started without a tap stays suspended (and silent): wake it whenever playback starts.
     for (const el of [audioClock, videoEl]) el.addEventListener("play", () => void ctx?.resume());
@@ -82,6 +86,17 @@ function buildGraph(): boolean {
     return false;
   }
 }
+
+/**
+ * The Web Audio chain for other effects (the remix sheet), built on first use: null where there is none. Not on
+ * Android: there the sound comes straight from YouTube's servers, and a cross-origin stream run through Web Audio
+ * plays as silence, so the phone's own effects are used instead.
+ */
+export function audioGraph(): { ctx: AudioContext; tail: GainNode } | null {
+  if (nativeEqualizer || !buildGraph() || !ctx || !tail) return null;
+  return { ctx, tail };
+}
+export const effectsAvailable = !nativeEqualizer && webAudioPossible;
 
 /** Whether this build can shape the sound. */
 export const equalizerAvailable = !!nativeEqualizer || webAudioPossible;

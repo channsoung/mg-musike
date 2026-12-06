@@ -14,6 +14,7 @@ import {
   PlaylistIcon,
   QueueIcon,
   RadioIcon,
+  ShareNetworkIcon,
   TrashIcon,
   UserCircleIcon,
   VinylRecordIcon,
@@ -299,6 +300,9 @@ export function TrackMenu() {
       <div className="mx-3 my-1 h-px bg-line" />
       <Item icon={<InfoIcon size={18} />} onClick={() => openDetails(menu.track)}>
         {t.trackMenu.details}
+      </Item>
+      <Item icon={<ShareNetworkIcon size={18} />} onClick={() => useUi.getState().openShareCard({ kind: "song", track: menu.track })}>
+        {t.shareCard.open}
       </Item>
       <MusicItems track={menu.track} done={close} />
       <ChannelItems track={menu.track} done={close} />

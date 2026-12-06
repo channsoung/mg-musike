@@ -130,6 +130,18 @@ const PROGRESS_EVERY = 15_000;
 /** Whether `track` resumes where it was left (YouTube videos of five minutes or more). */
 export const resumable = (track: Track, duration = track.duration) => track.kind === "video" && duration >= RESUME_MIN;
 
+/**
+ * A video's length, from what its media element says and what YouTube listed. A video being made on the server (HD,
+ * or one without a ready combined stream) plays while it's still being written, and the element then reports only
+ * the part written so far: a few minutes for an hour-long video, so "12 min left" read wrong and the end came early.
+ * Clearly shorter than the listed length (by more than 5%), the listed length is the true one.
+ */
+export function videoLength(track: Track | undefined, media: number): number {
+  const listed = track?.duration ?? 0;
+  if (!(media > 0)) return listed;
+  return track?.kind === "video" && listed > 0 && media < listed * 0.95 ? listed : media;
+}
+
 /** Seconds from the end that count as watched to the end: END_MARGIN, or a tenth of a short clip. */
 export const endMargin = (duration: number) => Math.min(END_MARGIN, duration / 10);
 
@@ -226,6 +238,18 @@ function lookupClip(track: Track): Promise<string | null> {
 const needsClipLookup = (track: Track, preferVideo: boolean) =>
   preferVideo && track.kind === "song" && !track.station && !clipFor.has(track.id);
 
+/**
+ * The remix sheet's speed (stores/remix.ts): a factor on top of the chosen speed, and whether the pitch follows it
+ * (slowed and nightcore) or stays put.
+ */
+const remixRate = { factor: 1, keepPitch: true };
+let applyRateNow: () => void = () => {};
+export function setRemixRate(factor: number, keepPitch: boolean) {
+  remixRate.factor = factor;
+  remixRate.keepPitch = keepPitch;
+  applyRateNow();
+}
+
 export const usePlayer = create<PlayerState>((set, get) => {
   const kindFor = (track: Track): Kind =>
     capabilities.video && get().preferVideo && !track.station && (track.kind === "video" || !!clipFor.get(track.id)) ? "video" : "audio";
@@ -241,13 +265,14 @@ export const usePlayer = create<PlayerState>((set, get) => {
   /** The current track's speed on both media elements (the default too, which survives a new source). */
   function applyRate() {
     const s = get();
-    const rate = s.speeds[speedKind(s.queue[s.index])] || 1;
+    const rate = Math.min(4, Math.max(0.25, (s.speeds[speedKind(s.queue[s.index])] || 1) * remixRate.factor));
     for (const media of [audio, videoEl]) {
       media.defaultPlaybackRate = rate;
       media.playbackRate = rate;
-      (media as HTMLMediaElement & { preservesPitch?: boolean }).preservesPitch = true;
+      (media as HTMLMediaElement & { preservesPitch?: boolean }).preservesPitch = remixRate.keepPitch;
     }
   }
+  applyRateNow = applyRate;
 
   /**
    * The volume the elements play at: the chosen volume, turned down for tracks YouTube measured as louder than its
@@ -346,7 +371,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
   function saveProgress(finished = false) {
     const s = get();
     const track = s.queue[s.index];
-    const duration = s.duration || track?.duration || 0;
+    const duration = videoLength(track, s.duration);
     if (!track || track.kind !== "video" || duration <= 0) return;
     if (!finished && s.position < 5) return;
     lastProgressSave = Date.now();
@@ -562,14 +587,14 @@ export const usePlayer = create<PlayerState>((set, get) => {
         media.currentTime = pendingSeek;
         pendingSeek = 0;
       }
-      if (Number.isFinite(media.duration)) set({ duration: media.duration });
+      if (Number.isFinite(media.duration)) set({ duration: videoLength(get().queue[get().index], media.duration) });
       if (media === videoEl && videoEl.videoWidth && videoEl.videoHeight) {
         set({ videoAspect: videoEl.videoWidth / videoEl.videoHeight });
       }
       syncPositionState();
     });
     media.addEventListener("durationchange", () => {
-      if (isActive() && Number.isFinite(media.duration)) set({ duration: media.duration });
+      if (isActive() && Number.isFinite(media.duration)) set({ duration: videoLength(get().queue[get().index], media.duration) });
     });
     media.addEventListener("playing", () => {
       if (!isActive()) return;

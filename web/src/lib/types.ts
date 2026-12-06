@@ -176,9 +176,21 @@ export interface ArtistPage {
   name: string;
   description: string;
   banner: string;
+  /** YouTube Music's own line, in the page's language: "153M monthly audience". Empty when it gives none. */
+  audience: string;
+  /** Subscribers, short: "13.7M". */
+  subscribers: string;
+  /** Views of all the artist's videos, or null. */
+  views: number | null;
   tracks: Track[];
   albums: AlbumCard[];
   singles: AlbumCard[];
+  /** Their music videos (and live performances), from the page's video rows. */
+  videos: Track[];
+  /** Rows of YouTube Music playlists, titled as the page titles them ("Featured on", "Playlists by …"). */
+  lists: { title: string; items: { id: string; title: string; subtitle: string; thumb: string; art: string }[] }[];
+  /** "Fans might also like". */
+  related: { id: string; name: string; info: string; thumb: string }[];
 }
 
 export interface AlbumPage {
@@ -218,7 +230,7 @@ export interface LyricLine {
 
 /** A track's lyrics (see server/src/lyrics.ts): synced lines when the source has them, else plain text. */
 export interface Lyrics {
-  source: "BetterLyrics" | "LyricsPlus" | "LRCLIB" | "Unison" | "YouTube Music";
+  source: LyricsSource;
   synced: LyricLine[] | null;
   plain: string | null;
   timing?: "word" | "line";
@@ -312,3 +324,5 @@ export interface Station {
   /** kbit/s, 0 when unknown. */
   bitrate: number;
 }
+
+export type LyricsSource = "BetterLyrics" | "LyricsPlus" | "LRCLIB" | "Unison" | "NetEase" | "KuGou" | "YouTube Music";

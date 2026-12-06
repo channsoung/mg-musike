@@ -228,7 +228,7 @@ export const useLibrary = create<LibraryState>((set, get) => ({
   createPlaylist: async (name, tracks = []) => {
     try {
       const p = await api.createPlaylist(name, tracks);
-      set((s) => ({ playlists: [p, ...s.playlists] }));
+      set((s) => ({ playlists: [p, ...s.playlists.filter((x) => x.id !== p.id)] }));
       toast(getT().toasts.playlistCreated(p.name));
       return p;
     } catch (e) {

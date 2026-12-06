@@ -15,6 +15,8 @@ import {
   WarningCircleIcon,
   WaveformIcon,
 } from "@phosphor-icons/react";
+import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
+import { useLyricSources } from "../stores/lyricSources";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LANGUAGES, useI18n, useT, type Lang } from "../i18n";
 import { capabilities, deviceExtras, type Channel } from "../lib/api";
@@ -165,6 +167,44 @@ function LyricsLookSection() {
           </select>
         </label>
       </div>
+    </section>
+  );
+}
+
+/** Where lyrics come from: the sources in your order, each one on or off (stores/lyricSources.ts). */
+function LyricSourcesSection() {
+  const t = useT();
+  const order = useLyricSources((s) => s.order);
+  const off = useLyricSources((s) => s.off);
+  const move = useLyricSources((s) => s.move);
+  const toggle = useLyricSources((s) => s.toggle);
+  const resetOrder = useLyricSources((s) => s.resetOrder);
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="flex items-center justify-between gap-1.5 text-xs font-medium text-fg-3">
+        <span className="flex items-center gap-1.5">
+          <MicrophoneStageIcon size={14} /> {t.lyricSources.title}
+        </span>
+        <button type="button" onClick={resetOrder} className="text-xs font-medium text-accent-text">
+          {t.lyricSources.reset}
+        </button>
+      </h3>
+      <p className="text-xs text-fg-2">{t.lyricSources.body}</p>
+      <ol className="flex flex-col divide-y divide-line rounded-[16px] bg-surface-1 ring-1 ring-line">
+        {order.map((source, i) => (
+          <li key={source} className="flex items-center gap-2 px-2 py-1">
+            <span className="w-5 text-center text-xs text-fg-3 tabular-nums">{i + 1}</span>
+            <span className={cn("flex-1 truncate text-sm font-medium", off.includes(source) && "text-fg-3 line-through")}>{source}</span>
+            <button type="button" aria-label={t.lyricSources.up(source)} disabled={i === 0} onClick={() => move(source, -1)} className="grid size-8 place-items-center rounded-full text-fg-2 hover:bg-surface-3 disabled:opacity-30">
+              <CaretUpIcon size={16} />
+            </button>
+            <button type="button" aria-label={t.lyricSources.down(source)} disabled={i === order.length - 1} onClick={() => move(source, 1)} className="grid size-8 place-items-center rounded-full text-fg-2 hover:bg-surface-3 disabled:opacity-30">
+              <CaretDownIcon size={16} />
+            </button>
+            <input type="checkbox" checked={!off.includes(source)} onChange={() => toggle(source)} aria-label={t.lyricSources.use(source)} className="size-4 accent-[var(--color-accent)]" />
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
@@ -438,6 +478,7 @@ export function SettingsDialog() {
 
         <PlayerLookSection />
           <LyricsLookSection />
+          <LyricSourcesSection />
 
         <SoundSection />
         <SkipSection />

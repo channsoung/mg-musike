@@ -1,6 +1,10 @@
-import { MagicWandIcon, PlayIcon, PlaylistIcon, ShuffleIcon } from "@phosphor-icons/react";
-import { useMemo } from "react";
-import { Navigate, useParams } from "react-router";
+import { MagicWandIcon, PencilSimpleIcon, PlayIcon, PlaylistIcon, ShuffleIcon, TrashIcon } from "@phosphor-icons/react";
+import { useMemo, useState } from "react";
+import { Navigate, useNavigate, useParams } from "react-router";
+import { SmartEditor } from "../components/SmartEditor";
+import { runRules } from "../lib/smartRules";
+import { useDownloads } from "../stores/downloads";
+import { useSmartLists } from "../stores/smartLists";
 import { Cover } from "../components/Cover";
 import { IconButton, PlayDisc } from "../components/IconButton";
 import { BackButton, EmptyState, PageHeader } from "../components/Page";
@@ -22,13 +26,25 @@ export default function Smart() {
   const ready = useLibrary((s) => s.status === "ready");
   const createPlaylist = useLibrary((s) => s.createPlaylist);
   const playList = usePlayer((s) => s.playList);
+  const entries = useDownloads((s) => s.entries);
+  const custom = useSmartLists((s) => s.lists.find((l) => l.id === id));
+  const removeCustom = useSmartLists((s) => s.remove);
+  const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
   const known = (SMART_IDS as readonly string[]).includes(id);
   const tracks = useMemo(
-    () => (known ? smartTracks(id as SmartId, { history, favorites, progress }) : []),
-    [known, id, history, favorites, progress],
+    () =>
+      custom
+        ? runRules(custom.rules, { history, favorites, downloads: Object.values(entries).map((e) => e.track) })
+        : known
+          ? smartTracks(id as SmartId, { history, favorites, progress })
+          : [],
+    [custom, known, id, history, favorites, progress, entries],
   );
-  if (!known) return <Navigate to={paths.library} replace />;
-  const info = t.smart[id as SmartId];
+  if (!known && !custom) return <Navigate to={paths.library} replace />;
+  const info = custom
+    ? { title: custom.name, body: t.smartEditor.body, empty: t.smartEditor.body }
+    : t.smart[id as SmartId];
 
   return (
     <div className="pb-8">
@@ -63,6 +79,24 @@ export default function Smart() {
           >
             <PlaylistIcon size={18} /> {t.album.saveAsPlaylist}
           </button>
+        </div>
+      )}
+      {custom && (
+        <div className="flex items-center gap-2 px-4 pb-4 md:px-6">
+          <button type="button" onClick={() => setEditing(true)} className="flex h-9 items-center gap-2 rounded-full bg-surface-2 px-3.5 text-[13px] font-medium hover:bg-surface-3">
+            <PencilSimpleIcon size={16} /> {t.smartEditor.edit}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              removeCustom(custom.id);
+              navigate(paths.library, { replace: true });
+            }}
+            className="flex h-9 items-center gap-2 rounded-full bg-surface-2 px-3.5 text-[13px] font-medium text-danger hover:bg-surface-3"
+          >
+            <TrashIcon size={16} /> {t.smartEditor.delete}
+          </button>
+          <SmartEditor open={editing} onClose={() => setEditing(false)} editing={custom} />
         </div>
       )}
 

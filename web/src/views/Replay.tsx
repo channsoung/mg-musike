@@ -1,4 +1,4 @@
-import { CaretLeftIcon, CaretRightIcon, PauseIcon, PlayIcon, ShuffleIcon } from "@phosphor-icons/react";
+import { CaretLeftIcon, CaretRightIcon, PauseIcon, PlayIcon, ShareNetworkIcon, ShuffleIcon } from "@phosphor-icons/react";
 import { animate, AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { Artwork } from "../components/Artwork";
@@ -10,6 +10,7 @@ import { cn } from "../lib/format";
 import { paths } from "../lib/routes";
 import type { Track } from "../lib/types";
 import { usePlayer } from "../player/player";
+import { useUi } from "../stores/ui";
 import { useLibrary } from "../stores/library";
 import { useListening } from "../stores/listening";
 import { buzz } from "../stores/look";
@@ -353,6 +354,22 @@ export default function Replay() {
             <ShuffleIcon size={20} weight="bold" /> {t.replay.playTop}
           </motion.button>
         )}
+        <motion.button
+          {...rise(0.6)}
+          type="button"
+          onClick={() =>
+            useUi.getState().openShareCard({
+              kind: "replay",
+              period: new Intl.DateTimeFormat(locale, range === "year" ? { year: "numeric" } : { month: "long", year: "numeric" }).format(new Date()),
+              minutes: story.seconds / 60,
+              tracks: story.songs,
+              artists: story.artists.map((a) => a.name),
+            })
+          }
+          className="pointer-events-auto flex h-12 items-center gap-2 self-start rounded-full bg-white/15 pr-6 pl-5 font-semibold text-white backdrop-blur active:scale-[0.97]"
+        >
+          <ShareNetworkIcon size={20} weight="bold" /> {t.shareCard.open}
+        </motion.button>
       </>
     ),
   });

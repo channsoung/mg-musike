@@ -13,7 +13,7 @@ import {
   type SystemJob,
   type SystemMedia,
 } from "./apiTypes";
-import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Explore, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, LyricsTranslation, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
+import type { Blocked, Bookmark, AlbumCard, AlbumPage, ArtistCard, ArtistPage, IdentifiedSong, ImportedPlaylist, Audiobooks, PodcastShow, Popular, Station, TrackLinks, Explore, Genre, GenreArtist, GenrePage, ChannelFeed, FollowedChannel, Library, Lyrics, LyricsTranslation, LyricsSource, Playlist, Progress, SearchType, Track, VideoDetails } from "./types";
 
 // The HTTP backend: the Musike server (web app, desktop app). The Android build swaps this module for native/api.ts.
 export * from "./apiTypes";
@@ -80,9 +80,16 @@ export const api: MusikeApi = {
     request<{ track: Track | null }>(
       `/api/video-for/${t.id}?${new URLSearchParams({ title: t.title, artist: t.artist, duration: String(t.duration || "") })}`,
     ).then((r) => r.track),
-  lyrics: (t: Track, signal?: AbortSignal) =>
+  lyrics: (t: Track, signal?: AbortSignal, ask: { only?: LyricsSource; sources?: LyricsSource[] } = {}) =>
     request<{ lyrics: Lyrics | null }>(
-      `/api/lyrics/${t.id}?${new URLSearchParams({ title: t.title, artist: t.artist, album: t.album ?? "", duration: String(t.duration || 0) })}`,
+      `/api/lyrics/${t.id}?${new URLSearchParams({
+        title: t.title,
+        artist: t.artist,
+        album: t.album ?? "",
+        duration: String(t.duration || 0),
+        ...(ask.only ? { only: ask.only } : {}),
+        ...(ask.sources ? { sources: ask.sources.join(",") } : {}),
+      })}`,
       { signal },
     ).then((r) => r.lyrics),
   lyricsShift: (video: string, lines: { time: number; text: string }[], song: number, length: number, signal?: AbortSignal) =>

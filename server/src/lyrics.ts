@@ -12,7 +12,10 @@ import type { Lang } from "./i18n.js";
  * - Unison (unison.betterlyrics.org): the Better Lyrics community's lyrics, keyed by the YouTube video, LRC or TTML.
  * - LRCLIB (lrclib.net): free, no key, synced LRC (sometimes word-timed) for a large catalog. The exact lookup is quick;
  *   its fuzzy search is slow, so it only runs when nothing else had synced lyrics.
+ * - NetEase Cloud Music and KuGou: big Chinese catalogs with line-synced LRC, strong for Asian songs and covers.
  * - YouTube Music's own Lyrics tab: plain text only, but it covers songs the others don't.
+ *
+ * The user can reorder the sources and turn some off, or pick one source for one song (LyricsOptions).
  */
 
 /** A word, or a syllable of one, with when it is sung. Its text keeps the space after it, if one follows. */
@@ -38,7 +41,17 @@ export interface LyricLine {
   part?: string;
 }
 
-export type LyricsSource = "BetterLyrics" | "LyricsPlus" | "LRCLIB" | "Unison" | "YouTube Music";
+export type LyricsSource = "BetterLyrics" | "LyricsPlus" | "LRCLIB" | "Unison" | "NetEase" | "KuGou" | "YouTube Music";
+
+/** Every source, in the order asked by default (the user can reorder them and turn some off). */
+export const LYRICS_SOURCES: LyricsSource[] = ["BetterLyrics", "LyricsPlus", "Unison", "LRCLIB", "NetEase", "KuGou", "YouTube Music"];
+
+export interface LyricsOptions {
+  /** The sources to ask, best first; the others are skipped. */
+  order?: LyricsSource[];
+  /** Just this source (the per-song picker). */
+  only?: LyricsSource;
+}
 
 export interface Lyrics {
   source: LyricsSource;
@@ -58,6 +71,8 @@ export interface LyricsQuery {
   album?: string;
   /** Seconds; 0 when unknown. */
   duration: number;
+  /** Picked by hand: a match of another length will do (a music video runs longer than the song). */
+  loose?: boolean;
 }
 
 const UA = "Musike (personal music player)";
@@ -475,6 +490,71 @@ async function youtubeMusic(q: LyricsQuery, lang?: Lang): Promise<Lyrics | null>
   return plain ? { source: "YouTube Music", synced: null, plain } : null;
 }
 
+// NetEase and KuGou: no key; both answer with LRC.
+
+const foldName = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+const sameArtist = (a: string, b: string) => {
+  const x = foldName(a);
+  const y = foldName(b);
+  return !x || !y || x.includes(y.slice(0, 12)) || y.includes(x.slice(0, 12));
+};
+
+/** Credit lines some LRC files open with ("作词 : …", "Composer: …"): not lyrics. */
+const CREDIT = /^[^:：]{1,24}[:：]\s*\S/;
+/** Drops the credit lines and a "Title - Artist" header (KuGou) from the start of the lyrics. */
+const withoutCredits = (lines: LyricLine[], title = "") => {
+  let i = 0;
+  const head = foldName(title);
+  while (
+    i < Math.min(lines.length, 16) &&
+    (CREDIT.test(lines[i]!.text) || (i === 0 && head && / - /.test(lines[0]!.text) && foldName(lines[0]!.text).startsWith(head)))
+  )
+    i++;
+  return lines.slice(i);
+};
+
+async function netease(title: string, artist: string, q: LyricsQuery, signal?: AbortSignal): Promise<Lyrics | null> {
+  const p = new URLSearchParams({ s: `${title} ${artist}`.trim(), type: "1", limit: "8" });
+  const found = (await getJson(`https://music.163.com/api/cloudsearch/pc?${p}`, 8000, signal)) as {
+    result?: { songs?: { id: number; name: string; ar?: { name: string }[]; dt?: number }[] };
+  } | null;
+  const off = (dt?: number) => (q.duration && dt ? Math.abs(dt / 1000 - q.duration) : 0);
+  const songs = (found?.result?.songs ?? []).filter((x) => sameArtist(x.ar?.map((a) => a.name).join(" ") ?? "", artist));
+  const song = songs.find((x) => off(x.dt) <= 6) ?? (q.loose ? songs[0] : undefined);
+  if (!song) return null;
+  const body = (await getJson(`https://music.163.com/api/song/lyric?id=${song.id}&lv=1&kv=1&tv=-1`, 8000, signal)) as {
+    lrc?: { lyric?: string };
+  } | null;
+  const lrc = body?.lrc?.lyric;
+  return lrc ? synced("NetEase", usable(withoutCredits(parseLrc(lrc), title))) : null;
+}
+
+async function kugou(title: string, artist: string, q: LyricsQuery, signal?: AbortSignal): Promise<Lyrics | null> {
+  // Spaces as %20: KuGou reads a "+" as a plus sign.
+  const keyword = encodeURIComponent(`${title} ${artist}`.trim());
+  const found = (await getJson(`https://mobileservice.kugou.com/api/v3/search/song?format=json&keyword=${keyword}&page=1&pagesize=8&showtype=1`, 8000, signal)) as {
+    data?: { info?: { hash: string; songname: string; singername?: string; duration?: number }[] };
+  } | null;
+  const off = (d?: number) => (q.duration && d ? Math.abs(d - q.duration) : 0);
+  const songs = (found?.data?.info ?? []).filter((x) => sameArtist(x.singername ?? "", artist));
+  const song = songs.find((x) => off(x.duration) <= 6) ?? (q.loose ? songs[0] : undefined);
+  if (!song) return null;
+  const ms = song.duration ? String(Math.round(song.duration * 1000)) : "";
+  const list = (await getJson(`https://krcs.kugou.com/search?ver=1&man=yes&client=mobi&keyword=&duration=${ms}&hash=${song.hash}`, 8000, signal)) as {
+    candidates?: { id: string; accesskey: string }[];
+  } | null;
+  const pick = list?.candidates?.[0];
+  if (!pick) return null;
+  const file = (await getJson(
+    `https://lyrics.kugou.com/download?ver=1&client=pc&id=${encodeURIComponent(pick.id)}&accesskey=${encodeURIComponent(pick.accesskey)}&fmt=lrc&charset=utf8`,
+    8000,
+    signal,
+  )) as { content?: string } | null;
+  if (!file?.content) return null;
+  const text = new TextDecoder().decode(Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0))).replace(/^\uFEFF/, "");
+  return synced("KuGou", usable(withoutCredits(parseLrc(text), title)));
+}
+
 // ------------------------------------------------------------------- the lookup
 
 const cache = new Map<string, Lyrics | null>();
@@ -482,35 +562,60 @@ const CACHE_SIZE = 60;
 
 const quiet = <T>(job: Promise<T>): Promise<T | null> => job.catch(() => null);
 
-/** The best lyrics there are for a track, or null when no source has any. */
-export async function lyricsFor(q: LyricsQuery, lang?: Lang, signal?: AbortSignal): Promise<Lyrics | null> {
-  if (cache.has(q.id)) return cache.get(q.id) ?? null;
-  const { title, artist } = cleanQuery(q);
-  if (!title) return null;
+/** One source's answer (LRCLIB: its exact lookup; the fuzzy search runs later if needed). */
+function ask(source: LyricsSource, title: string, artist: string, q: LyricsQuery, lang?: Lang, signal?: AbortSignal): Promise<Lyrics | null> {
+  switch (source) {
+    case "BetterLyrics":
+      return quiet(betterLyrics(title, artist, q, signal));
+    case "LyricsPlus":
+      return quiet(lyricsPlus(title, artist, q, signal));
+    case "Unison":
+      return quiet(unison(title, artist, q, signal));
+    case "LRCLIB":
+      return quiet(lrclibGet(title, artist, q, signal));
+    case "NetEase":
+      return quiet(netease(title, artist, q, signal));
+    case "KuGou":
+      return quiet(kugou(title, artist, q, signal));
+    case "YouTube Music":
+      return quiet(youtubeMusic(q, lang));
+  }
+}
 
-  const [better, plus, lrclib, community, ytm] = await Promise.all([
-    quiet(betterLyrics(title, artist, q, signal)),
-    quiet(lyricsPlus(title, artist, q, signal)),
-    quiet(lrclibGet(title, artist, q, signal)),
-    quiet(unison(title, artist, q, signal)),
-    quiet(youtubeMusic(q, lang)),
-  ]);
-  const timed: (Lyrics | null)[] = [better, plus, community, lrclib];
+/**
+ * The best lyrics there are for a track, or null when no source has any: the first word-timed answer in the user's
+ * order, then the first line-timed one, then plain text. With `only`, that source's answer alone.
+ */
+export async function lyricsFor(query: LyricsQuery, lang?: Lang, signal?: AbortSignal, opts: LyricsOptions = {}): Promise<Lyrics | null> {
+  const q = opts.only ? { ...query, loose: true } : query;
+  const order = opts.only ? [opts.only] : (opts.order?.filter((x) => LYRICS_SOURCES.includes(x)) ?? LYRICS_SOURCES);
+  const key = `${q.id}|${order.join(",")}`;
+  if (cache.has(key)) return cache.get(key) ?? null;
+  const { title, artist } = cleanQuery(q);
+  if (!title || !order.length) return null;
+
+  const answers = await Promise.all(order.map((source) => ask(source, title, artist, q, lang, signal)));
   // No word timing yet: the word-timed sources once more with the bare title, since a leftover "(Remastered 2011)"
   // or "(Acoustic)" is often all that kept them from the karaoke version.
   const bare = bareTitle(title);
-  if (!timed.some((l) => l?.timing === "word") && bare && bare !== title) {
-    const [better2, plus2] = await Promise.all([quiet(betterLyrics(bare, artist, q, signal)), quiet(lyricsPlus(bare, artist, q, signal))]);
-    timed.unshift(better2, plus2);
+  if (!answers.some((l) => l?.timing === "word") && bare && bare !== title) {
+    const again = await Promise.all(
+      order.map((source, i) => (source === "BetterLyrics" || source === "LyricsPlus" ? ask(source, bare, artist, q, lang, signal) : Promise.resolve(answers[i] ?? null))),
+    );
+    again.forEach((l, i) => {
+      if (l?.timing === "word" || (!answers[i] && l)) answers[i] = l;
+    });
   }
-  let found = timed.find((l) => l?.timing === "word") ?? timed.find((l) => l?.synced) ?? null;
-  if (!found) {
+  let found = answers.find((l) => l?.timing === "word") ?? answers.find((l) => l?.synced) ?? null;
+  if (!found && order.includes("LRCLIB")) {
     const searched = await quiet(lrclibSearch(title, artist, q, signal));
-    found = (searched?.synced ? searched : null) ?? lrclib ?? community ?? searched ?? ytm;
+    if (searched?.synced) found = searched;
+    else answers.splice(order.indexOf("LRCLIB") + 1, 0, searched);
   }
+  found ??= answers.find((l) => l?.plain) ?? null;
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
 
-  cache.set(q.id, found);
+  cache.set(key, found);
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
   return found;
 }

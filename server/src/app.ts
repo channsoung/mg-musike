@@ -9,7 +9,7 @@ import { audiobooks, popular, topPodcasts } from "./charts.js";
 import { config } from "./config.js";
 import * as library from "./library.js";
 import { fileStorage } from "./libraryFile.js";
-import { lyricsFor } from "./lyrics.js";
+import { LYRICS_SOURCES, lyricsFor, type LyricsSource } from "./lyrics.js";
 import { romanizeLines, translateLines } from "./translate.js";
 import { videoLyricsShift } from "./lyricSync.js";
 import { details, findVideoFor, radio, search, suggestions } from "./search.js";
@@ -134,7 +134,9 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
 
   app.get("/api/lyrics/:id", async (req) => {
     const id = videoId(req.params);
-    const { title, artist, album, duration } = req.query as Record<string, string | undefined>;
+    const { title, artist, album, duration, sources, only } = req.query as Record<string, string | undefined>;
+    const known = (x: string): x is LyricsSource => (LYRICS_SOURCES as string[]).includes(x);
+    const order = sources !== undefined ? sources.split(",").filter(known) : undefined;
     const lyrics = await lyricsFor(
       {
         id,
@@ -144,6 +146,8 @@ export async function startServer(opts: StartOptions = {}): Promise<RunningServe
         duration: Number(duration) || 0,
       },
       langOf(req),
+      undefined,
+      { order, only: only && known(only) ? only : undefined },
     );
     return { lyrics };
   });

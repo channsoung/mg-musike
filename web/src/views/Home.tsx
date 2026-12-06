@@ -17,7 +17,8 @@ import { useAppearance } from "../stores/appearance";
 import { newCount, useChannels } from "../stores/channels";
 import { useLibrary } from "../stores/library";
 import { COUNTRIES, usePopular } from "../stores/popular";
-import { useMixes } from "../stores/mixes";
+import { useDaylist, useMixes } from "../stores/mixes";
+import { historyMixes, type DayMix, type DayPart } from "../lib/dayMixes";
 import { withoutBlocked } from "../lib/blocked";
 import { Cover } from "../components/Cover";
 import { Equalizer } from "../components/Brand";
@@ -347,7 +348,14 @@ function NewReleasesShelf() {
   );
 }
 
-/** "Made for you": mixes built around the artists you play most (stores/mixes.ts). */
+const MIX_TINT: Record<DayMix["key"], string> = {
+  daylist: "bg-linear-to-br from-orange-400 to-pink-600",
+  repeat: "bg-linear-to-br from-emerald-400 to-teal-700",
+  old: "bg-linear-to-br from-amber-300 to-rose-700",
+  discover: "bg-linear-to-br from-sky-400 to-indigo-700",
+};
+
+/** "Made for you": the Daylist, mixes from History, then mixes built around the artists you play most (stores/mixes.ts). */
 function MadeForYouShelf() {
   const t = useT();
   const history = useLibrary((s) => s.history);
@@ -356,15 +364,34 @@ function MadeForYouShelf() {
   const status = useMixes((s) => s.status);
   const load = useMixes((s) => s.load);
   const tap = usePlayer((s) => s.tap);
+  const lang = useI18n((s) => s.lang);
+  const daylistMix = useDaylist((s) => s.mix);
+  const daylistWhen = useDaylist((s) => s.when);
+  const loadDaylist = useDaylist((s) => s.load);
 
   useEffect(() => {
     void load(history, blocked);
-  }, [history, blocked, load]);
+    void loadDaylist(history, blocked);
+  }, [history, blocked, load, loadDaylist]);
 
-  if (!mixes.length && status !== "loading") return null;
+  // On repeat, Old favorites and Discover: made here from History and the artist mixes (lib/dayMixes.ts).
+  const own = useMemo(() => {
+    const made = [...(daylistMix ? [daylistMix] : []), ...historyMixes(history, blocked, mixes.flatMap((m) => m.tracks))];
+    return made;
+  }, [daylistMix, history, blocked, mixes]);
+  const titleOf = (m: DayMix) => {
+    if (m.key === "daylist") {
+      const part = (daylistWhen.split(" ")[1] ?? "morning") as DayPart;
+      const weekday = new Intl.DateTimeFormat(lang, { weekday: "long" }).format(new Date());
+      return t.home.daylist(weekday, t.home.dayParts[part]);
+    }
+    return m.key === "repeat" ? t.home.onRepeat : m.key === "old" ? t.home.oldFavorites : t.home.discover;
+  };
+
+  if (!mixes.length && !own.length && status !== "loading") return null;
   return (
     <Section title={t.home.madeForYou}>
-      {!mixes.length ? (
+      {!mixes.length && !own.length ? (
         <div className="flex gap-4 overflow-hidden px-4 md:px-6">
           {[0, 1, 2].map((i) => (
             <span key={i} className="aspect-square w-36 shrink-0 animate-pulse rounded-[14px] bg-surface-2 md:w-44" />
@@ -372,6 +399,20 @@ function MadeForYouShelf() {
         </div>
       ) : (
         <div className="no-scrollbar flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 md:scroll-px-6 md:px-6">
+          {own.map((mix) => (
+            <button key={mix.key} type="button" onClick={() => tap(mix.tracks, 0)} className="group flex w-36 shrink-0 snap-start flex-col gap-2 text-left md:w-44">
+              <span className={cn("relative block overflow-hidden rounded-[14px]", MIX_TINT[mix.key])}>
+                <Cover kind="playlist" tracks={mix.tracks} className="aspect-square w-full rounded-[14px] opacity-80 mix-blend-luminosity" />
+                {mix.key === "daylist" && (
+                  <span className="absolute top-2.5 left-3 text-[11px] font-semibold tracking-wide text-white/90 uppercase">{t.home.daylistNote}</span>
+                )}
+                <span className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/80 to-transparent px-3 pt-8 pb-2.5 text-sm font-bold text-white first-letter:uppercase">
+                  {titleOf(mix)}
+                </span>
+              </span>
+              <span className="line-clamp-2 text-xs text-fg-2">{mix.artists.join(", ")}</span>
+            </button>
+          ))}
           {mixes.map((mix) => (
             <button key={mix.artist} type="button" onClick={() => tap(mix.tracks, 0)} className="group flex w-36 shrink-0 snap-start flex-col gap-2 text-left md:w-44">
               <span className="relative block">

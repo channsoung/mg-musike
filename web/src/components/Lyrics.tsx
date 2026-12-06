@@ -12,6 +12,11 @@ import {
   TranslateIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
+import { useShallow } from "zustand/react/shallow";
+import { Modal } from "./Modal";
+import { toast } from "../stores/ui";
+import { LYRICS_SOURCES, lyricsAsk, useLyricSources } from "../stores/lyricSources";
+import type { LyricsSource } from "../lib/types";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getLang, useT } from "../i18n";
 import { api } from "../lib/api";
@@ -84,26 +89,90 @@ export function withWords(lyrics: Lyrics | null): Lyrics | null {
 }
 
 export function useLyrics(track: Track): State {
+  // Your source order, or the source picked for this song (stores/lyricSources.ts), is part of what was asked.
+  const ask = useLyricSources(useShallow((s) => JSON.stringify(lyricsAsk(track.id, s))));
+  const key = `${track.id}|${ask}`;
   const [state, setState] = useState<State>(() =>
-    memo.has(track.id) || track.station ? { status: "ok", lyrics: memo.get(track.id) ?? null } : { status: "loading" },
+    memo.has(key) || track.station ? { status: "ok", lyrics: memo.get(key) ?? null } : { status: "loading" },
   );
   useEffect(() => {
     // Live radio has no lyrics to look up.
     if (track.station) return setState({ status: "ok", lyrics: null });
-    if (memo.has(track.id)) return setState({ status: "ok", lyrics: memo.get(track.id) ?? null });
+    if (memo.has(key)) return setState({ status: "ok", lyrics: memo.get(key) ?? null });
     setState({ status: "loading" });
     const ctrl = new AbortController();
     api
-      .lyrics(track, ctrl.signal)
+      .lyrics(track, ctrl.signal, JSON.parse(ask) as ReturnType<typeof lyricsAsk>)
       .then((found) => {
         const lyrics = withWords(found);
-        memo.set(track.id, lyrics);
+        memo.set(key, lyrics);
         setState({ status: "ok", lyrics });
       })
       .catch((e: Error) => e.name !== "AbortError" && setState({ status: "error" }));
     return () => ctrl.abort();
-  }, [track.id]);
+  }, [key]);
   return state;
+}
+
+/** Pick where one song's lyrics come from: each source is asked when tapped; "Automatic" goes back to your order. */
+function SourcePicker({ track, current, open, onClose }: { track: Track; current: LyricsSource | null; open: boolean; onClose: () => void }) {
+  const t = useT();
+  const picked = useLyricSources((s) => s.picks[track.id] ?? null);
+  const pick = useLyricSources((s) => s.pick);
+  const [trying, setTrying] = useState<LyricsSource | null>(null);
+  const [missing, setMissing] = useState<LyricsSource[]>([]);
+  useEffect(() => setMissing([]), [track.id]);
+
+  const choose = async (source: LyricsSource) => {
+    setTrying(source);
+    try {
+      const found = await api.lyrics(track, undefined, { only: source });
+      if (!found) {
+        setMissing((m) => [...m, source]);
+        return;
+      }
+      memo.set(`${track.id}|${JSON.stringify({ only: source })}`, withWords(found));
+      pick(track.id, source);
+      onClose();
+    } catch {
+      setMissing((m) => [...m, source]);
+    } finally {
+      setTrying(null);
+    }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title={t.lyricSources.pickTitle}>
+      <div className="flex flex-col">
+        <button
+          type="button"
+          onClick={() => {
+            pick(track.id, null);
+            onClose();
+          }}
+          className={cn("flex items-center justify-between rounded-xl px-3 py-3 text-left text-[15px] hover:bg-surface-3", !picked && "font-semibold text-accent-text")}
+        >
+          {t.lyricSources.automatic}
+          {!picked && current && <span className="text-xs text-fg-3">{current}</span>}
+        </button>
+        {LYRICS_SOURCES.map((source) => (
+          <button
+            key={source}
+            type="button"
+            disabled={trying !== null}
+            onClick={() => void choose(source)}
+            className={cn("flex items-center justify-between rounded-xl px-3 py-3 text-left text-[15px] hover:bg-surface-3 disabled:opacity-60", picked === source && "font-semibold text-accent-text")}
+          >
+            {source}
+            <span className="text-xs text-fg-3">
+              {trying === source ? t.lyricSources.trying : missing.includes(source) ? t.lyricSources.none : ""}
+            </span>
+          </button>
+        ))}
+      </div>
+      <p className="px-3 pt-2 text-xs text-fg-3">{t.lyricSources.pickNote}</p>
+    </Modal>
+  );
 }
 
 // ------------------------------------------------------------- translations
@@ -319,6 +388,8 @@ export function LyricsView({ track, large = false, onBrowse }: { track: Track; l
   // Scrolled away by hand: "Back to the song" shows, and the player (when it hides in lyrics) comes back.
   const [browsing, setBrowsing] = useState(false);
   const [carding, setCarding] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const nudge = useLyricOffsets((s) => s.nudge);
   const hidePlayer = useLook((s) => s.lyricHidePlayer);
   useEffect(() => onBrowse?.(browsing), [browsing, onBrowse]);
   const size = useLook((s) => s.lyricSize);
@@ -484,10 +555,12 @@ export function LyricsView({ track, large = false, onBrowse }: { track: Track; l
         {translated.status === "error" && <p className="text-danger">{t.nowPlaying.translateFailed}</p>}
         {nothingToTranslate && <p>{t.nowPlaying.alreadyInLanguage}</p>}
         {lyrics.writers?.length ? <p>{t.nowPlaying.writtenBy(lyrics.writers.join(", "))}</p> : null}
-        <p>
+        <button type="button" onClick={() => setPicking(true)} className="self-start text-left underline decoration-dotted underline-offset-2 hover:text-fg">
           {t.nowPlaying.lyricsFrom(lyrics.source)}
           {lyrics.timing === "word" && ` · ${t.nowPlaying.wordSynced}`}
-        </p>
+        </button>
+        <SourcePicker track={track} current={lyrics.source} open={picking} onClose={() => setPicking(false)} />
+        {lines && <p>{t.lyricSources.holdHint}</p>}
         {shift !== 0 && <p>{t.nowPlaying.syncedToVideo}</p>}
       </div>
       <button
@@ -564,6 +637,14 @@ export function LyricsView({ track, large = false, onBrowse }: { track: Track; l
                     handsOffUntil.current = 0;
                     setBrowsing(false);
                     seek(line.time + shift);
+                  }}
+                  // Long press (or right click): this line is being sung now, so the lyrics move to match.
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    const by = usePlayer.getState().position - (line.time + shift);
+                    if (Math.abs(by) < 0.05) return;
+                    nudge(track.id, by);
+                    toast(t.lyricSources.resynced(by), "info");
                   }}
                   aria-label={t.nowPlaying.seekToLine(line.text)}
                   aria-current={on ? "true" : undefined}

@@ -12,6 +12,7 @@ import { desktop } from "./lib/desktop";
 import { Toasts } from "./components/Toasts";
 import { TrackMenu } from "./components/TrackMenu";
 import { TrackDetails } from "./components/TrackDetails";
+import { Welcome } from "./components/Welcome";
 import { FloatingVideo, Theater } from "./components/Video";
 import { MD, useMediaQuery } from "./hooks/useMediaQuery";
 import { useShortcuts } from "./hooks/useShortcuts";
@@ -59,6 +60,7 @@ const Search = lazy(() => import("./views/Search"));
 const SettingsDialog = lazy(() => import("./components/SettingsDialog").then((m) => ({ default: m.SettingsDialog })));
 const IdentifyDialog = lazy(() => import("./components/IdentifyDialog").then((m) => ({ default: m.IdentifyDialog })));
 const AddToPlaylistDialog = lazy(() => import("./components/Dialogs").then((m) => ({ default: m.AddToPlaylistDialog })));
+const ShareCardDialog = lazy(() => import("./components/ShareCard").then((m) => ({ default: m.ShareCardDialog })));
 const ShortcutsDialog = lazy(() => import("./components/Dialogs").then((m) => ({ default: m.ShortcutsDialog })));
 
 /** Mounts `children` from the first time `open` is true and keeps them (so they can animate closed). */
@@ -83,6 +85,7 @@ export default function App() {
   const settingsOpen = useUi((s) => s.settingsOpen);
   const shortcutsOpen = useUi((s) => s.shortcutsOpen);
   const addingToPlaylist = useUi((s) => !!s.addToPlaylist);
+  const sharingCard = useUi((s) => !!s.shareCard);
   const identifyOpen = useIdentify((s) => s.open);
   const hasTrack = usePlayer((s) => s.queue.length > 0);
   const loadLibrary = useLibrary((s) => s.load);
@@ -230,11 +233,15 @@ export default function App() {
       <TrackMenu />
       <TrackDetails />
       <AppUpdateDialog />
+      <Welcome />
       <OnceOpened open={identifyOpen}>
         <IdentifyDialog />
       </OnceOpened>
       <OnceOpened open={addingToPlaylist}>
         <AddToPlaylistDialog />
+      </OnceOpened>
+      <OnceOpened open={sharingCard}>
+        <ShareCardDialog />
       </OnceOpened>
       <OnceOpened open={shortcutsOpen}>
         <ShortcutsDialog />
