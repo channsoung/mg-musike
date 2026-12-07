@@ -9,7 +9,7 @@ import {
   VideoCameraSlashIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { animate, AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
+import { animate, AnimatePresence, motion, useDragControls, useMotionValue, usePresence, useReducedMotion, useTransform } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
@@ -364,6 +364,8 @@ export function PanelDrawer() {
 
 /** The cover growing out of the mini player's: a spring, so it settles like something thrown rather than slid. */
 const GROW = { type: "spring", stiffness: 260, damping: 30, mass: 0.9 } as const;
+/** Closing: the cover shrinks back into the mini player's, a little quicker than it grew. */
+const SHRINK = { type: "spring", stiffness: 340, damping: 34, mass: 0.8 } as const;
 /** Everything else fades and rises into place a moment behind it. */
 const RISE = { duration: 0.34, delay: 0.07, ease: [0.16, 1, 0.3, 1] } as const;
 
@@ -376,13 +378,45 @@ function CoverMorph({
   onGrown,
   children,
   onPointerDown,
+  shrinks,
 }: {
   from: DOMRect | null;
   onGrown: () => void;
   children: ReactNode;
   onPointerDown: (e: PointerEvent) => void;
+  /** Asked as the player closes: whether the cover flies back into the mini player (else the sheet slides away). */
+  shrinks: () => boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  // Closing (the player leaving): the cover flies back into the mini player's cover, as it grew out of it, while the
+  // rest of the player fades. The player waits for it (usePresence) before it's removed.
+  const [isPresent, safeToRemove] = usePresence();
+  useEffect(() => {
+    if (isPresent) return;
+    const el = box.current;
+    const mini = document.querySelector("[data-mini-cover]")?.getBoundingClientRect();
+    const cover = (el?.querySelector(".fit-square, .fit-wide, .fit-tall") as HTMLElement | null) ?? el;
+    const to = cover?.getBoundingClientRect();
+    if (reduce || !shrinks() || !el || !mini?.width || !to?.width) return safeToRemove();
+    const frame = el.getBoundingClientRect();
+    el.style.transformOrigin = `${to.left - frame.left + to.width / 2}px ${to.top - frame.top + to.height / 2}px`;
+    const controls = animate(
+      el,
+      {
+        x: mini.left + mini.width / 2 - (to.left + to.width / 2),
+        y: mini.top + mini.height / 2 - (to.top + to.height / 2),
+        scale: mini.width / to.width,
+      },
+      SHRINK,
+    );
+    void controls.then(safeToRemove, safeToRemove);
+    return () => controls.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPresent]);
+  // A full-screen video must cover the screen, not this box: a size container (and a transform) would hold the
+  // video's fixed position inside it, so both go while it's full screen.
+  const full = usePicture((s) => s.full);
   useLayoutEffect(() => {
     const el = box.current;
     if (!from || !el) return;
@@ -407,7 +441,13 @@ function CoverMorph({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
-    <div ref={box} className="stage-fit relative z-10 flex min-h-[120px] flex-1 touch-none items-center justify-center" onPointerDown={onPointerDown}>
+    <div
+      ref={box}
+      className={cn("relative z-10 flex min-h-[120px] flex-1 touch-none items-center justify-center", !full && "stage-fit")}
+      style={full ? { transform: "none" } : undefined}
+      // Full screen, a drag on the video mustn't pull the player down with it.
+      onPointerDown={full ? undefined : onPointerDown}
+    >
       {children}
     </div>
   );
@@ -431,10 +471,22 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
   );
   // The cover grows only on opening, not each time you come back to it from the lyrics or the queue.
   const grown = useRef<DOMRect | null>(null);
-  const rise = from ? { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: RISE } : {};
+  // Closing from the player view with the mini player there to land in: the cover shrinks into it (CoverMorph) and
+  // everything else fades, instead of the whole sheet sliding down.
+  // Decided on every render, the closing one included (AnimatePresence hands it to the leaving sheet as `custom`).
+  const morphOut = !reduce && view === "player" && !!document.querySelector("[data-mini-cover]");
+  const morphRef = useRef(morphOut);
+  morphRef.current = morphOut;
+  const fadeOut = { exit: "out", variants: { out: (m: boolean) => (m ? { opacity: 0, y: 12, transition: { duration: 0.16 } } : {}) } };
+  const rise = from ? { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: RISE, ...fadeOut } : fadeOut;
+  // Pulling the player down: the background thins and the corners round, so it reads as going back into the mini
+  // player rather than a page sliding away.
+  const pull = useMotionValue(0);
+  const backdrop = useTransform(pull, [0, 420], [1, 0.25]);
+  const corners = useTransform(pull, [0, 160], [0, 32]);
 
   return createPortal(
-    <AnimatePresence onExitComplete={() => setView("player")}>
+    <AnimatePresence custom={morphOut} onExitComplete={() => setView("player")}>
       {open && track && (
         <motion.div
           role="dialog"
@@ -442,8 +494,11 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
           aria-label={t.nowPlaying.title}
           initial={reduce ? { opacity: 0 } : from ? { y: 0 } : { y: "100%" }}
           animate={{ y: 0, opacity: 1 }}
-          exit={reduce ? { opacity: 0 } : { y: "100%" }}
+          custom={morphOut}
+          variants={{ out: (m: boolean) => (m ? { opacity: 1, transition: { duration: 0.3 } } : reduce ? { opacity: 0 } : { y: "100%" }) }}
+          exit="out"
           transition={{ type: "spring", stiffness: 380, damping: 36 }}
+          style={{ y: pull, borderRadius: corners }}
           drag="y"
           dragListener={false}
           dragControls={drag}
@@ -454,15 +509,19 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
           }}
           className="fixed inset-0 z-40 flex flex-col overflow-clip md:hidden"
         >
-          {/* The background fades in behind the growing cover (or comes up with the sheet). */}
-          <motion.div
-            className="pointer-events-none absolute inset-0 bg-bg"
-            initial={from ? { opacity: 0 } : false}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.28, ease: "easeOut" }}
-          >
-            <img src={track.thumb || undefined} alt="" aria-hidden="true" className="absolute inset-0 h-1/2 w-full scale-125 object-cover opacity-25 blur-3xl" />
-            <div className="absolute inset-0 bg-linear-to-b from-transparent via-bg/70 to-bg" />
+          {/* The background fades in behind the growing cover (or comes up with the sheet), and out as it shrinks. */}
+          <motion.div className="pointer-events-none absolute inset-0" style={{ opacity: backdrop }}>
+            <motion.div
+              className="absolute inset-0 bg-bg"
+              initial={from ? { opacity: 0 } : false}
+              animate={{ opacity: 1 }}
+              variants={{ out: (m: boolean) => (m ? { opacity: 0, transition: { duration: 0.26, ease: "easeIn" } } : {}) }}
+              exit="out"
+              transition={{ duration: 0.28, ease: "easeOut" }}
+            >
+              <img src={track.thumb || undefined} alt="" aria-hidden="true" className="absolute inset-0 h-1/2 w-full scale-125 object-cover opacity-25 blur-3xl" />
+              <div className="absolute inset-0 bg-linear-to-b from-transparent via-bg/70 to-bg" />
+            </motion.div>
           </motion.div>
 
           <div className="overlay-top relative flex min-h-0 flex-1 flex-col px-5">
@@ -540,6 +599,7 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
                   from={grown.current === from ? null : from}
                   onGrown={() => (grown.current = from)}
                   onPointerDown={(e) => drag.start(e)}
+                  shrinks={() => morphRef.current}
                 >
                   <Stage track={track} slot={SLOT.sheet} fit />
                 </CoverMorph>

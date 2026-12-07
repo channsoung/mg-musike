@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { lyricsFor, type Lyrics } from "../../../server/src/lyrics";
+import { romanizeLines, translateLines, type Translated } from "../../../server/src/translate";
 import { getLang } from "../i18n";
 import type { DownloadEntry, DownloadProgress, Downloader } from "../lib/apiTypes";
 import type { Track } from "../lib/types";
@@ -39,6 +40,8 @@ interface Stored {
   lyrics: Lyrics | null;
   /** Loudness relative to YouTube's reference (dB), for volume levelling offline. */
   loudness?: number;
+  /** The lyrics translated ("translate:<language>") and romanized ("romanize", pinyin for Chinese), for offline. */
+  extras?: Record<string, Translated>;
 }
 
 const INDEX = "downloads.json";
@@ -119,6 +122,66 @@ export function savedLoudness(id: string): number | null {
 export async function localLyrics(id: string): Promise<Lyrics | null | undefined> {
   await loaded;
   return index[id] ? index[id].lyrics : undefined;
+}
+
+// Translations and romanizations of downloaded lyrics: saved with the download, so they show offline too. The lyrics
+// view asks by the lines themselves (components/Lyrics.tsx), so a saved one is found by its lines.
+
+/** The lines the lyrics view translates: the synced lines' text, or the plain text line by line. */
+const textsOf = (l: Lyrics | null): string[] => (l?.synced ? l.synced.map((x) => x.text) : l?.plain ? l.plain.split(/\r?\n/) : []);
+const extraKey = (kind: "translate" | "romanize", to: string) => (kind === "translate" ? `translate:${to}` : "romanize");
+const sameLines = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+/** Worth romanizing: some letter outside the Latin alphabet. */
+const nonLatin = (texts: string[]) => texts.some((t) => [...t].some((c) => /\p{L}/u.test(c) && !/\p{Script=Latin}/u.test(c)));
+
+/** A saved translation (or romanization) of these lines, from a downloaded track; null when there is none. */
+export async function savedExtra(kind: "translate" | "romanize", to: string, lines: string[]): Promise<Translated | null> {
+  await loaded;
+  const key = extraKey(kind, to);
+  for (const s of Object.values(index)) {
+    const hit = s.extras?.[key];
+    if (hit && sameLines(textsOf(s.lyrics), lines)) return hit;
+  }
+  return null;
+}
+
+/** Keeps a translation made online with every downloaded track whose lyrics are these lines. */
+export async function keepExtra(kind: "translate" | "romanize", to: string, lines: string[], value: Translated): Promise<void> {
+  await loaded;
+  const key = extraKey(kind, to);
+  let changed = false;
+  for (const s of Object.values(index)) {
+    if (s.extras?.[key] || !sameLines(textsOf(s.lyrics), lines)) continue;
+    s.extras = { ...s.extras, [key]: value };
+    changed = true;
+  }
+  if (changed) await saveIndex();
+}
+
+/** The language lyrics are translated into: Settings' choice, or the app's language. */
+function translateTo(): string {
+  try {
+    const look = JSON.parse(localStorage.getItem("musike:look") ?? "{}") as { lyricTranslateTo?: unknown };
+    if (typeof look.lyricTranslateTo === "string" && look.lyricTranslateTo) return look.lyricTranslateTo;
+  } catch {
+    /* the app's language */
+  }
+  return getLang();
+}
+
+/** At download: the lyrics' translation, and their romanization when they aren't in Latin letters. */
+async function extrasFor(lyrics: Lyrics | null): Promise<Record<string, Translated> | undefined> {
+  const texts = textsOf(lyrics);
+  if (!texts.some((t) => t.trim())) return undefined;
+  const to = translateTo();
+  const [translated, romanized] = await Promise.all([
+    translateLines(texts, to).catch(() => null),
+    nonLatin(texts) ? romanizeLines(texts).catch(() => null) : Promise.resolve(null),
+  ]);
+  const out: Record<string, Translated> = {};
+  if (translated) out[extraKey("translate", to)] = translated;
+  if (romanized) out[extraKey("romanize", "")] = romanized;
+  return Object.keys(out).length ? out : undefined;
 }
 
 // Progress events from the native side, routed to whoever started that download.
@@ -202,6 +265,7 @@ export const nativeDownloader: Downloader = {
         () => null,
       ),
     ]);
+    const extras = await extrasFor(lyrics).catch(() => undefined);
     const stored: Stored = {
       track,
       file: audio.path,
@@ -210,6 +274,7 @@ export const nativeDownloader: Downloader = {
       loudness: audio.loudness,
       at: Date.now(),
       lyrics,
+      ...(extras ? { extras } : {}),
     };
     index[track.id] = stored;
     await saveIndex();

@@ -34,7 +34,7 @@ import { getLang, getT } from "../i18n";
 import { ApiError, type AppUpdater, type MusikeApi, type DeviceExtras, type NativeEqualizer, type SystemInfo } from "../lib/apiTypes";
 import type { Station } from "../lib/types";
 import { Device, Updater } from "./android";
-import { localLyrics, localSource, nativeDownloader, savedLoudness } from "./downloads";
+import { keepExtra, localLyrics, localSource, nativeDownloader, savedExtra, savedLoudness } from "./downloads";
 import { media } from "./media";
 import { openNativeVideo } from "./video";
 import { nativeStorage } from "./storage";
@@ -139,8 +139,23 @@ export const api: MusikeApi = {
       return lyricsFor({ id: t.id, title: t.title, artist: t.artist, album: t.album, duration: t.duration }, getLang(), signal, { order: ask.sources, only: ask.only });
     }, signal),
   lyricsShift: (video, lines, song, length, signal) => call(() => videoLyricsShift(video, lines, { song, video: length }), signal),
-  translateLyrics: (lines, to, signal) => call(() => translateLines(lines, to, signal), signal),
-  romanizeLyrics: (lines, signal) => call(() => romanizeLines(lines, signal), signal),
+  // A downloaded track's translation comes from its download (offline too); one made online is kept with it.
+  translateLyrics: (lines, to, signal) =>
+    call(async () => {
+      const saved = await savedExtra("translate", to, lines);
+      if (saved) return saved;
+      const made = await translateLines(lines, to, signal);
+      void keepExtra("translate", to, lines, made).catch(() => {});
+      return made;
+    }, signal),
+  romanizeLyrics: (lines, signal) =>
+    call(async () => {
+      const saved = await savedExtra("romanize", "", lines);
+      if (saved) return saved;
+      const made = await romanizeLines(lines, signal);
+      void keepExtra("romanize", "", lines, made).catch(() => {});
+      return made;
+    }, signal),
   details: (id, signal) =>
     call(async () => {
       if (!VIDEO_ID.test(id)) throw fail(400, "invalidVideoId");

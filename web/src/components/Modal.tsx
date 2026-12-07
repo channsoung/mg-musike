@@ -1,5 +1,5 @@
 import { XIcon } from "@phosphor-icons/react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
 import { useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MD, useMediaQuery } from "../hooks/useMediaQuery";
@@ -21,6 +21,8 @@ export function Modal({ open, onClose, title, children }: Props) {
   const isMd = useMediaQuery(MD);
   const reduce = useReducedMotion();
   const t = useT();
+  // Phones: pull the sheet down by its top (handle and title) to close it.
+  const drag = useDragControls();
 
   useEffect(() => {
     if (!open) return;
@@ -51,10 +53,21 @@ export function Modal({ open, onClose, title, children }: Props) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={from}
             transition={{ type: "spring", stiffness: 420, damping: 38 }}
+            drag={isMd || reduce ? false : "y"}
+            dragListener={false}
+            dragControls={drag}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 1 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.y > 80 || info.velocity.y > 500) onClose();
+            }}
             className="island safe-bottom relative w-full rounded-b-none md:mx-4 md:max-w-md md:rounded-[20px]"
           >
             <div className="island-core p-4 md:p-5">
-              <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="-mx-4 -mt-4 touch-none px-4 pt-2 md:hidden" onPointerDown={(e) => drag.start(e)}>
+                <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-surface-4" />
+              </div>
+              <div className="mb-3 flex items-center justify-between gap-3 max-md:touch-none" onPointerDown={(e) => !isMd && drag.start(e)}>
                 <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
                 <IconButton label={t.common.close} size="sm" onClick={onClose}>
                   <XIcon size={18} />
