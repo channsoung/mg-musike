@@ -9,7 +9,8 @@ import {
   VideoCameraSlashIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useT } from "../i18n";
 import { deviceExtras, pictureSource } from "../lib/api";
 import { useChapters } from "../lib/chapters";
@@ -40,14 +41,27 @@ export function SyncedVideo({ track, className }: { track: Track; className?: st
   const chosen = usePicture((s) => s.quality);
   const setPlaying = usePicture((s) => s.setPlaying);
   const height = chosen === "auto" ? autoQuality() : chosen;
-  const video = useRef<HTMLVideoElement>(null);
+  // One <video> for the whole time this is shown, made here rather than rendered: full screen moves it to the top of
+  // the page (out of the player, whose layout would otherwise hold a "fixed" element inside it) and back, and a
+  // rendered element would be thrown away and remade on each move, losing the picture.
+  const [videoEl] = useState(() => {
+    const el = document.createElement("video");
+    el.muted = true;
+    el.playsInline = true;
+    el.preload = "auto";
+    el.className = "size-full object-contain";
+    return el;
+  });
+  const holder = useCallback((node: HTMLDivElement | null) => {
+    if (node && videoEl.parentNode !== node) node.prepend(videoEl);
+  }, [videoEl]);
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   const full = usePicture((s) => s.full);
   const setFull = usePicture((s) => s.setFull);
 
   useEffect(() => {
-    const v = video.current;
-    if (!v || !pictureSource) return;
+    const v = videoEl;
+    if (!pictureSource) return;
     let alive = true;
     v.muted = true;
     setState("loading");
@@ -118,8 +132,7 @@ export function SyncedVideo({ track, className }: { track: Track; className?: st
   // picture goes away (another track, Audio chosen, the player closed).
   useEffect(() => {
     if (!full) return;
-    const v = video.current;
-    const landscape = !v?.videoWidth || v.videoWidth >= v.videoHeight;
+    const landscape = !videoEl.videoWidth || videoEl.videoWidth >= videoEl.videoHeight;
     void deviceExtras?.immersive(true, landscape);
     return () => void deviceExtras?.immersive(false, false);
   }, [full]);
@@ -136,17 +149,18 @@ export function SyncedVideo({ track, className }: { track: Track; className?: st
     return () => o.removeEventListener("change", turned);
   }, [setFull]);
 
-  return (
+  const box = (
     <div
       className={cn(
-        "group relative overflow-hidden bg-black",
-        // Inside the player sheet's own layer: above the sheet, under dialogs (the chapter list) and toasts.
-        full ? "force-dark fixed inset-0 z-[45] grid place-items-center" : "aspect-video w-full rounded-[16px]",
+        "group overflow-hidden bg-black",
+        // Full screen it sits at the top of the page: above the player sheet (40), under dialogs (the chapter list,
+        // 50) and toasts. Only one position class: with "relative" as well, that one wins and the box has no height.
+        full ? "force-dark fixed inset-0 z-[45]" : "relative aspect-video w-full rounded-[16px]",
         className,
       )}
       data-escape-closes={full ? "" : undefined}
     >
-      <video ref={video} muted playsInline preload="auto" className="size-full object-contain" />
+      <div ref={holder} className="absolute inset-0" />
       {state !== "ok" && (
         <div className="absolute inset-0">
           <Artwork src={track.art} fallback={track.thumb} className="size-full opacity-60" iconSize={40} />
@@ -175,6 +189,16 @@ export function SyncedVideo({ track, className }: { track: Track; className?: st
       )}
     </div>
   );
+  // Full screen: the video covers the whole screen from the top of the page, and an empty frame keeps its place in the
+  // player for when it comes back.
+  if (full)
+    return (
+      <>
+        <div className={cn("aspect-video w-full rounded-[16px] bg-black", className)} />
+        {createPortal(box, document.body)}
+      </>
+    );
+  return box;
 }
 
 /**
