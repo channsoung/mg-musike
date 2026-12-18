@@ -9,6 +9,8 @@ interface Props {
   alt?: string;
   className?: string;
   iconSize?: number;
+  /** Load at once rather than when scrolled near (the big cover in the player, seen as soon as it opens). */
+  eager?: boolean;
 }
 
 export function Artwork(props: Props) {
@@ -17,9 +19,19 @@ export function Artwork(props: Props) {
   return <ArtworkImage key={`${props.src ?? ""}|${props.fallback ?? ""}`} {...props} />;
 }
 
-function ArtworkImage({ src, fallback, alt = "", className, iconSize = 20 }: Props) {
+/** Whether the browser already holds `src` loaded (an image object for it is complete straight away). */
+function isCached(src: string): boolean {
+  const probe = new Image();
+  probe.src = src;
+  return probe.complete && probe.naturalWidth > 0;
+}
+
+function ArtworkImage({ src, fallback, alt = "", className, iconSize = 20, eager = false }: Props) {
   const [current, setCurrent] = useState(src || fallback);
-  const [state, setState] = useState<"loading" | "ok" | "error">(src || fallback ? "loading" : "error");
+  // A big cover fetched ahead (the mini player decodes the player's) shows at once, without fading in mid-animation.
+  const [state, setState] = useState<"loading" | "ok" | "error">(() =>
+    !(src || fallback) ? "error" : eager && src && isCached(src) ? "ok" : "loading",
+  );
 
   // Images served from cache can be complete before React attaches onLoad.
   const imgRef = useCallback((img: HTMLImageElement | null) => {
@@ -33,7 +45,8 @@ function ArtworkImage({ src, fallback, alt = "", className, iconSize = 20 }: Pro
           ref={imgRef}
           src={current}
           alt={alt}
-          loading="lazy"
+          loading={eager ? "eager" : "lazy"}
+          fetchPriority={eager ? "high" : undefined}
           decoding="async"
           draggable={false}
           referrerPolicy="no-referrer"
@@ -48,7 +61,9 @@ function ArtworkImage({ src, fallback, alt = "", className, iconSize = 20 }: Pro
           )}
         />
       )}
-      {state === "loading" && <div className="skeleton absolute inset-0" />}
+      {/* While loading, the box's own plain colour stands in: no animated placeholder. Covers further down the page (or
+          along a sideways row) only load once scrolled near, so dozens of animated placeholders would run forever,
+          and on a phone that kept the page busy redrawing even standing still (73% of the time on the Home page). */}
       {state === "error" && (
         <div className="absolute inset-0 grid place-items-center text-fg-3">
           <MusicNotesIcon size={iconSize} />

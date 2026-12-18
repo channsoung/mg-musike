@@ -2,7 +2,10 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 // Built against a Musike server (MUSIKE_SERVER_URL=https://musike.example.com): the app then loads that instance.
 // Without it, the backend runs inside the app (see web/src/native).
-const serverUrl = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.MUSIKE_SERVER_URL;
+const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+const serverUrl = env.MUSIKE_SERVER_URL;
+// MUSIKE_INSPECT=1: a build Chrome can inspect from chrome://inspect (for profiling). Never publish one.
+const inspect = env.MUSIKE_INSPECT === "1";
 
 const config: CapacitorConfig = {
   appId: "app.musike.android",
@@ -13,6 +16,7 @@ const config: CapacitorConfig = {
   android: {
     // Music keeps loading while the screen is off or another app is in front.
     allowMixedContent: false,
+    webContentsDebuggingEnabled: inspect,
   },
   ios: {
     // The status bar area is padded by the app itself, like on Android.

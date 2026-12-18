@@ -14,7 +14,7 @@ import { TrackMenu } from "./components/TrackMenu";
 import { TrackDetails } from "./components/TrackDetails";
 import { Welcome } from "./components/Welcome";
 import { FloatingVideo, Theater } from "./components/Video";
-import { MD, useMediaQuery } from "./hooks/useMediaQuery";
+import { MD, useMediaQuery, XL } from "./hooks/useMediaQuery";
 import { useShortcuts } from "./hooks/useShortcuts";
 import { getT } from "./i18n";
 import { capabilities } from "./lib/api";
@@ -80,6 +80,7 @@ export default function App() {
   const navigate = useNavigate();
   const navigationType = useNavigationType();
   const isMd = useMediaQuery(MD);
+  const isXl = useMediaQuery(XL);
   const panelOpen = useUi((s) => s.panelOpen);
   const miniHidden = useUi((s) => s.miniHidden);
   const settingsOpen = useUi((s) => s.settingsOpen);
@@ -214,7 +215,8 @@ export default function App() {
             </Suspense>
           )}
         </main>
-        {panelOpen && hasTrack && <SidePanel />}
+        {/* Only where it shows (1280px and wider): hidden by CSS it would still load a second copy of the video. */}
+        {panelOpen && hasTrack && isXl && <SidePanel />}
       </div>
 
       {isMd ? (

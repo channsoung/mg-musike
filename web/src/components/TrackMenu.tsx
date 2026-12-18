@@ -20,10 +20,11 @@ import {
   VinylRecordIcon,
   XIcon,
 } from "@phosphor-icons/react";
-import { AnimatePresence, motion, useDragControls } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { MD, useMediaQuery } from "../hooks/useMediaQuery";
+import { usePullToClose } from "../hooks/usePullToClose";
 import { useT } from "../i18n";
 import { cn } from "../lib/format";
 import { usePlayer } from "../player/player";
@@ -230,8 +231,8 @@ export function TrackMenu() {
   const box = useRef<HTMLDivElement>(null);
   const t = useT();
   const [pos, setPos] = useState({ left: 0, top: 0 });
-  // Phones: pull the sheet down by its top (handle, cover and title) to close it.
-  const drag = useDragControls();
+  // Phones: pull the sheet down from anywhere on it to close it (the list scrolls first if it can).
+  const pull = usePullToClose<HTMLDivElement>(close, !!menu && !isMd);
 
   useLayoutEffect(() => {
     if (!menu || !isMd || !box.current) return;
@@ -346,20 +347,17 @@ export function TrackMenu() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ type: "spring", stiffness: 420, damping: 40 }}
-              drag="y"
-              dragListener={false}
-              dragControls={drag}
-              dragConstraints={{ top: 0, bottom: 0 }}
-              dragElastic={{ top: 0, bottom: 1 }}
-              onDragEnd={(_, info) => {
-                if (info.offset.y > 80 || info.velocity.y > 500) close();
-              }}
-              // Never taller than the screen under the status bar: on short phones the list scrolls instead of
-              // running off the top.
-              className="island safe-bottom absolute inset-x-0 bottom-0 flex max-h-[calc(100dvh-env(safe-area-inset-top)-16px)] flex-col rounded-b-none"
+              className="absolute inset-x-0 bottom-0"
             >
+              {/* Never taller than the screen under the status bar: on short phones the list scrolls instead of
+                  running off the top. The slide in/out runs on the outer box, the finger's pull on this one. */}
+              <motion.div
+                ref={pull.ref}
+                style={{ y: pull.y }}
+                className="island safe-bottom flex max-h-[calc(100dvh-env(safe-area-inset-top)-16px)] flex-col rounded-b-none"
+              >
               <div className="island-core flex min-h-0 flex-col p-2">
-                <div className="touch-none" onPointerDown={(e) => drag.start(e)}>
+                <div>
                 <div className="mx-auto mt-1 mb-2 h-1 w-9 rounded-full bg-surface-4" />
                 <div className="flex items-center gap-3 px-3 pb-3">
                   <Artwork src={menu.track.thumb} className="size-12 rounded-[10px]" />
@@ -373,6 +371,7 @@ export function TrackMenu() {
                 <div className="mx-3 mb-1 h-px bg-line" />
                 <div className="scroll-area min-h-0 overflow-y-auto overscroll-contain">{content}</div>
               </div>
+              </motion.div>
             </motion.div>
           )}
         </div>

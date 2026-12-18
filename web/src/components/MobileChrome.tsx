@@ -65,7 +65,7 @@ export function useShrinkingNav(main: RefObject<HTMLElement | null>) {
 const PILL = 66;
 
 /** Frosted glass (Settings → Menu style): see-through, blurred and a little more colourful behind. */
-const GLASS = "bg-surface-2/55 backdrop-blur-2xl backdrop-saturate-150";
+const GLASS = "glass-bar bg-surface-2/55 backdrop-blur-2xl backdrop-saturate-150";
 
 /**
  * Tucking and untucking the tab bar. Only transforms move (motion's layout animation: the bar is measured before and
@@ -106,7 +106,7 @@ export function TabBar() {
               )
             : cn(
                 "bottom-0 left-0 h-[calc(64px+env(safe-area-inset-bottom))] w-full border-t",
-                look === "glass" ? "border-white/10 bg-bg/55 backdrop-blur-2xl backdrop-saturate-150" : "border-line bg-bg",
+                look === "glass" ? "bar-blur border-white/10 bg-bg/55 backdrop-blur-2xl backdrop-saturate-150" : "border-line bg-bg",
               ),
       )}
     >
@@ -194,6 +194,18 @@ export function MiniPlayer() {
   useEffect(() => {
     if (playing) setHidden(false);
   }, [playing, track?.id, setHidden]);
+
+  // The player's big cover, fetched and decoded ahead: opening the player then doesn't decode a large image in the
+  // middle of its animation (or show an empty square while it loads).
+  const art = track?.art;
+  useEffect(() => {
+    if (!art) return;
+    const img = new Image();
+    img.decoding = "async";
+    img.referrerPolicy = "no-referrer";
+    img.src = art;
+    img.decode?.().catch(() => {});
+  }, [art]);
 
   if (!track || hidden) return null;
   // Where it normally sits above the tab bar, and how far down it moves to sit beside the tucked button.

@@ -96,6 +96,8 @@ export interface DeviceExtras {
   onVolume(handler: (level: number, max: number) => void): void;
   /** Full-screen video: system bars hidden and, for a `landscape` video, the screen turned sideways. */
   immersive(on: boolean, landscape: boolean): Promise<void>;
+  /** Stops the screen dimming and turning off by itself (lyrics and full-screen video while playing). */
+  keepScreenOn(on: boolean): Promise<void>;
 }
 
 /** Updating the Android app from inside it (MusikeUpdatePlugin.java). */

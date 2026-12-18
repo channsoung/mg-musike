@@ -20,6 +20,11 @@ installTvMode();
 // Phones and tablets: hold a song (or the player) for its menu, as a right click does with a mouse.
 installLongPress();
 
+// Every loop of every endless CSS animation (loading placeholders, the equalizer bars) fires an "animationiteration"
+// event that React's root listener walks the tree for. Nothing here listens to it, and on a slow phone those walks
+// added up, so it's stopped before it reaches the page.
+window.addEventListener("animationiteration", (e) => e.stopPropagation(), true);
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>

@@ -295,18 +295,22 @@ html[data-motion="calm"] *::after {
   animation-delay: -0.55s;
 }
 
+/*
+ * Loading placeholders breathe (opacity only) rather than sweep a gradient across: a sliding background has to be
+ * repainted on every frame, which on a phone with a few dozen covers loading at once kept the page busy even standing
+ * still. Opacity runs on the GPU and costs the page nothing.
+ */
 @keyframes shimmer {
   from {
-    background-position: -200% 0;
+    opacity: 1;
   }
   to {
-    background-position: 200% 0;
+    opacity: 0.45;
   }
 }
 .skeleton {
-  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.6s linear infinite;
+  background-color: var(--surface-3);
+  animation: shimmer 0.9s ease-in-out infinite alternate;
 }
 
 /*
@@ -389,6 +393,19 @@ html[data-native="android"] .bar-blur {
   backdrop-filter: none;
   background-color: color-mix(in srgb, var(--bg) 96%, transparent);
 }
+/* The same for the mini player and the floating tab bar, which sit over every scrolling page. */
+html[data-native="android"] .glass-bar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: color-mix(in srgb, var(--surface-2) 96%, transparent);
+}
+
+/* Long song lists: rows off screen skip layout and paint until they scroll near, so a 1,000-song playlist opens
+   and scrolls like a short one. "auto" remembers each row's real height once it has been drawn. */
+.row-lazy {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
+}
 
 /* Player cover styles (stores/look.ts). */
 .vinyl {
@@ -467,5 +484,17 @@ html[data-native="android"] .bar-blur {
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Full-screen video: the "-10 seconds" bubble a double tap shows. */
+@keyframes fs-skip {
+  from {
+    opacity: 0.4;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }

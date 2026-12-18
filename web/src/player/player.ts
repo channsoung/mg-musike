@@ -174,6 +174,9 @@ export const SKIPS = [5, 10, 15, 30];
 export const CROSSFADES = [0, 3, 6, 10];
 /** From this length (seconds) the lock screen shows ⟲ / ⟳ instead of previous / next. */
 const LONG_FOR_SKIP = 10 * 60;
+/** How long (ms) the track being left fades out, and the next one fades in, when the track changes. */
+const FADE_OUT_MS = 250;
+const FADE_IN_MS = 400;
 
 interface Saved {
   queue: Track[];
@@ -284,7 +287,68 @@ export const usePlayer = create<PlayerState>((set, get) => {
     const track = s.queue[s.index];
     const loudness = s.levelling && track && loudnessOf ? loudnessOf(track.id) : null;
     const gain = loudness !== null && loudness > 0 ? Math.pow(10, -loudness / 20) : 1;
-    audio.volume = videoEl.volume = Math.max(0, Math.min(1, s.volume * gain * fadeGain));
+    audio.volume = videoEl.volume = Math.max(0, Math.min(1, s.volume * gain * fadeGain * switchGain));
+  }
+
+  // Changing tracks: the song being left fades out briefly instead of stopping dead, and the next fades in once it
+  // plays. Timed by the clock rather than by the position, so it also works while the new stream is still loading.
+  let switchGain = 1;
+  /** The load whose element is still fading out the track before (-1: none). */
+  let leaving = -1;
+  let ramp: { timer: ReturnType<typeof setInterval>; done: () => void } | null = null;
+
+  /** Moves the switch volume to `to` over `ms`; resolves when it's there (or when another ramp takes over). */
+  function rampSwitch(to: number, ms: number): Promise<void> {
+    if (ramp) {
+      clearInterval(ramp.timer);
+      ramp.done();
+      ramp = null;
+    }
+    const from = switchGain;
+    if (ms <= 0 || from === to) {
+      switchGain = to;
+      applyVolume();
+      return Promise.resolve();
+    }
+    const startedAt = performance.now();
+    return new Promise((resolve) => {
+      const step = () => {
+        const k = Math.min(1, (performance.now() - startedAt) / ms);
+        switchGain = from + (to - from) * k;
+        applyVolume();
+        if (k < 1) return;
+        if (ramp) clearInterval(ramp.timer);
+        ramp = null;
+        resolve();
+      };
+      ramp = { timer: setInterval(step, 16), done: resolve };
+      step();
+    });
+  }
+
+  /**
+   * The next song's sound, loaded ahead in a silent element of its own. The web view keeps what a media element
+   * downloads by URL, so when the song starts with the same URL its first seconds are already there: no stall.
+   * (Not on iPhone, whose player is native.)
+   */
+  const preloader = audio instanceof HTMLAudioElement ? Object.assign(new Audio(), { preload: "auto", muted: true }) : null;
+  let preloadedToken = -1;
+
+  /** Starts loading the next track; false when there's nothing to load yet (it's asked again on the next update). */
+  function preloadNext(): boolean {
+    const s = get();
+    const upcoming = s.queue[s.index + 1];
+    if (!preloader || !upcoming) return false;
+    if (upcoming.station || kindFor(upcoming) !== "audio") return true;
+    void Promise.resolve(streamSource(upcoming.id, "audio", s.quality))
+      .then((src) => {
+        const now = get();
+        if (now.queue[now.index + 1]?.id !== upcoming.id || preloader.getAttribute("src") === src) return;
+        preloader.src = src;
+        preloader.load();
+      })
+      .catch(() => {});
+    return true;
   }
 
   // Crossfade: a song fades out over its last seconds, and the next one, started automatically, fades in. (One player
@@ -321,6 +385,10 @@ export const usePlayer = create<PlayerState>((set, get) => {
       fadeGain = gain;
       applyVolume();
     }
+
+    // Ten seconds in, once this song has a head start of its own, the next one starts loading.
+    // (A queue filled later, by a radio say, is picked up on a later update.)
+    if (pos >= 10 && preloadedToken !== token && preloadNext()) preloadedToken = token;
 
     if (!s.gapless || !hasNext()) return;
     // Twenty seconds before the end the next track is resolved again, so its stream is fresh when it's needed.
@@ -433,8 +501,17 @@ export const usePlayer = create<PlayerState>((set, get) => {
       other.removeAttribute("src");
       other.load();
     }
+    const mine = ++token;
+    // The song still playing on this element fades out while the next one's stream resolves, then stops.
+    const audible = !media.paused && !media.ended && !!media.getAttribute("src") && media.volume > 0;
+    // Meanwhile its last moments mustn't count as the new track's: no position, no "ended".
+    leaving = audible ? mine : -1;
+    const leftQuietly = audible
+      ? rampSwitch(0, FADE_OUT_MS).then(() => {
+          if (mine === token) media.pause();
+        })
+      : rampSwitch(0, 0);
 
-    token++;
     loaded = { id: track.id, kind, quality: s.quality };
     pendingSeek = opts.startAt ?? 0;
     const autoplay = opts.autoplay !== false;
@@ -452,22 +529,30 @@ export const usePlayer = create<PlayerState>((set, get) => {
     });
     applyVolume();
     media.muted = s.muted;
-    const start = (src: string) => {
-      media.src = src;
-      // The source is resolved: the speed for its kind, and the loudness now known.
-      applyRate();
-      applyVolume();
-      if (autoplay) play(media);
-    };
+    const start = (src: string) =>
+      void leftQuietly.then(() => {
+        if (mine !== token) return;
+        leaving = -1;
+        media.src = src;
+        // The source is resolved: the speed for its kind, and the loudness now known.
+        applyRate();
+        applyVolume();
+        // It fades in once it plays (see "playing"); not started, it waits at full volume.
+        if (autoplay) play(media);
+        else void rampSwitch(1, 0);
+      });
     // The server's proxy URL is known right away; on Android the stream is first resolved on the phone. A radio
     // station plays its own live stream.
     const source = track.station ? stationSource(track.station) : streamSource(mediaIdFor(track, kind), kind, s.quality);
     if (typeof source === "string") start(source);
     else {
-      const mine = token;
       source.then(
         (src) => mine === token && start(src),
-        (err: ApiError) => mine === token && report(err.message, err.code),
+        (err: ApiError) => {
+          if (mine !== token) return;
+          leaving = -1;
+          report(err.message, err.code);
+        },
       );
     }
     setMetadata(track);
@@ -598,6 +683,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
     });
     media.addEventListener("playing", () => {
       if (!isActive()) return;
+      if (switchGain < 1 && !ramp) void rampSwitch(1, FADE_IN_MS);
       set({ status: "playing", statusText: null });
       onStarted();
       syncPlaybackState();
@@ -612,7 +698,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       if (isActive() && !media.paused) set({ status: "loading" });
     });
     media.addEventListener("timeupdate", () => {
-      if (!isActive() || pendingSeek > 0) return;
+      if (!isActive() || pendingSeek > 0 || leaving === token) return;
       if (Math.abs(media.currentTime - get().position) >= 0.2) set({ position: media.currentTime });
       syncSystemMedia(); // throttled on the other side
       if (get().status === "playing" && Date.now() - lastProgressSave > PROGRESS_EVERY) saveProgress();
@@ -624,7 +710,7 @@ export const usePlayer = create<PlayerState>((set, get) => {
       set({ buffered: media.buffered.end(media.buffered.length - 1) });
     });
     media.addEventListener("seeked", () => isActive() && syncPositionState());
-    media.addEventListener("ended", () => isActive() && onEnded());
+    media.addEventListener("ended", () => isActive() && leaving !== token && onEnded());
     media.addEventListener("error", () => isActive() && media.getAttribute("src") && onError(media));
   }
   wire(audio);
@@ -968,7 +1054,12 @@ export const selectCurrent = (s: PlayerState): Track | null => s.queue[s.index] 
 
 // What was last written, so a save only happens when something changed (nothing does while paused), and the
 // queue (up to a thousand tracks) is written only when it changes, not every few seconds while playing.
-let savedQueue: { queue: Track[]; original: Track[] | null } | null = null;
+// Starts as the queue just read from storage: rewriting it unchanged on the first save cost a phone 150 ms
+// (JSON of up to a thousand tracks) a few seconds after opening the app.
+let savedQueue: { queue: Track[]; original: Track[] | null } | null = {
+  queue: usePlayer.getState().queue,
+  original: usePlayer.getState().original,
+};
 let savedState = "";
 
 function persist() {

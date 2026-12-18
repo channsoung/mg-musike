@@ -261,6 +261,7 @@ export const deviceExtras: DeviceExtras | null =
         onHeadphones: (handler) => void Device.addListener("headphones", () => handler()).catch(() => {}),
         onVolume: (handler) => void Device.addListener("volume", (d) => handler(d.level, d.max)).catch(() => {}),
         immersive: (on, landscape) => Device.immersive({ on, landscape }).catch(() => {}),
+        keepScreenOn: (on) => Device.keepScreenOn({ on }).catch(() => {}),
       }
     : null;
 

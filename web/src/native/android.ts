@@ -11,6 +11,7 @@ export const Device = registerPlugin<{
   cacheSize(): Promise<{ bytes: number }>;
   clearCache(): Promise<{ freed: number }>;
   immersive(options: { on: boolean; landscape: boolean }): Promise<void>;
+  keepScreenOn(options: { on: boolean }): Promise<void>;
   ready(): Promise<void>;
   addListener(event: "link", handler: (data: { text?: string | null }) => void): Promise<PluginListenerHandle>;
   addListener(event: "headphones", handler: (data: { connected: boolean }) => void): Promise<PluginListenerHandle>;

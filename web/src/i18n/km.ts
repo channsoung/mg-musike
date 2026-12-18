@@ -391,6 +391,7 @@ export const km: Messages = {
     exitFullScreen: "ចេញពីពេញអេក្រង់",
     pictureQuality: (h) => `គុណភាពវីដេអូ៖ ${h}p (ចុចដើម្បីប្ដូរ)`,
     qualityTitle: "គុណភាពវីដេអូ",
+    videoSettings: "ការកំណត់វីដេអូ",
     qualityAuto: "ស្វ័យប្រវត្តិ",
     qualityAutoBody: (q) => `Full HD (1080p) លើ Wi-Fi, 480p លើទិន្នន័យទូរស័ព្ទ · ឥឡូវ ${q}p`,
     fullHd: "Full HD",

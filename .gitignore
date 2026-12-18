@@ -5,6 +5,8 @@ dist-native/
 dev-dist/
 desktop/dist/
 release/
+# Phone performance recordings (pnpm --filter @musike/mobile trace)
+traces/
 desktop/out/
 
 # Local data (library, HD video cache)

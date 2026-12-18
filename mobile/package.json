@@ -1,7 +1,7 @@
 {
   "name": "@musike/mobile",
   "private": true,
-  "version": "2.0.9",
+  "version": "2.0.12",
   "description": "Musike for Android: the web app with the server's work done on the phone (Capacitor).",
   "type": "module",
   "scripts": {
@@ -9,6 +9,7 @@
     "apk": "node scripts/bump-version.mjs && pnpm run build && node scripts/build-apk.mjs",
     "release": "node scripts/publish-release.mjs",
     "apk:release": "pnpm run apk && node scripts/publish-release.mjs",
+    "trace": "node scripts/trace.mjs",
     "ipa": "node scripts/build-ipa.mjs",
     "open": "cap open android",
     "open:ios": "cap open ios"

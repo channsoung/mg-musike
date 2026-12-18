@@ -394,6 +394,7 @@ export const en = {
     exitFullScreen: "Exit full screen",
     pictureQuality: (h: number) => `Video quality: ${h}p (tap to change)`,
     qualityTitle: "Video quality",
+    videoSettings: "Video settings",
     qualityAuto: "Auto",
     qualityAutoBody: (q: number) => `Full HD (1080p) on Wi-Fi, 480p on mobile data · now ${q}p`,
     fullHd: "Full HD",

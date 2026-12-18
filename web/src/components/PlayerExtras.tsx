@@ -153,9 +153,6 @@ export function PlayerExtras({ className, radio = false }: { className?: string;
       <Pill active={rate !== 1} onClick={() => setMenu("speed")} label={t.player.speedFor(kind === "video")}>
         <GaugeIcon size={16} /> {rate === 1 ? "1×" : `${rate}×`}
       </Pill>
-      <Pill active={remixed} onClick={() => setMenu("remix")} label={t.remix.title}>
-        <WaveSineIcon size={16} /> {t.remix.short}
-      </Pill>
       <Pill active={sleeping} onClick={() => setMenu("sleep")} label={t.player.sleepTimer}>
         <MoonIcon size={16} weight={sleeping ? "fill" : "regular"} /> {sleepLabel}
       </Pill>
@@ -170,6 +167,9 @@ export function PlayerExtras({ className, radio = false }: { className?: string;
         </Pill>
       )}
       <ChorusButton className="h-9" />
+      <Pill active={remixed} onClick={() => setMenu("remix")} label={t.remix.title}>
+        <WaveSineIcon size={16} /> {t.remix.short}
+      </Pill>
 
       <Modal open={menu === "speed"} onClose={() => setMenu(null)} title={t.player.speedFor(kind === "video")}>
         <div role="menu" className="flex flex-col">

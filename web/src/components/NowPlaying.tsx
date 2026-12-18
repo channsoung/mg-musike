@@ -30,6 +30,7 @@ import { Marquee } from "./Marquee";
 import { FavoriteButton, ModeSwitch, Scrubber, Transport } from "./Controls";
 import { Description, DescriptionPage } from "./Description";
 import { DoubleTapSeek } from "./DoubleTapSeek";
+import { useKeepScreenOn } from "../hooks/useKeepScreenOn";
 import { DownloadButton } from "./DownloadControls";
 import { IconButton } from "./IconButton";
 import { LyricPreview, LyricsView } from "./Lyrics";
@@ -126,7 +127,7 @@ function Stage({ track, slot, className, fit = false }: { track: Track; slot: nu
         <div className={cn("vinyl relative size-full rounded-full shadow-[0_24px_60px_rgb(0_0_0/0.5)]", playing && "vinyl-live")}>
           {/* The label: placed by this wrapper, since Artwork's own box is `relative` and would win over `absolute`. */}
           <span className="absolute inset-[30%] overflow-hidden rounded-full ring-4 ring-black/60">
-            <Artwork src={track.art} fallback={track.thumb} alt={t.nowPlaying.coverOf(track.title)} iconSize={40} className="size-full rounded-full" />
+            <Artwork src={track.art} fallback={track.thumb} alt={t.nowPlaying.coverOf(track.title)} iconSize={40} eager className="size-full rounded-full" />
           </span>
           <span aria-hidden="true" className="absolute top-1/2 left-1/2 size-[4%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-bg ring-1 ring-black/50" />
         </div>
@@ -136,6 +137,7 @@ function Stage({ track, slot, className, fit = false }: { track: Track; slot: nu
           fallback={track.thumb}
           alt={t.nowPlaying.coverOf(track.title)}
           iconSize={48}
+          eager
           className="relative size-full rounded-[18px] shadow-[0_24px_60px_rgb(0_0_0/0.45)]"
         />
       )}
@@ -370,6 +372,17 @@ const SHRINK = { type: "spring", stiffness: 340, damping: 34, mass: 0.8 } as con
 const RISE = { duration: 0.34, delay: 0.07, ease: [0.16, 1, 0.3, 1] } as const;
 
 /**
+ * The transform that puts the cover (`to`, where it's laid out) over the mini player's (`at`). One `transform` string
+ * rather than separate x / y / scale, so the animation runs on the compositor: it stays smooth while the player's
+ * content is still being put together on the main thread.
+ */
+function towards(at: DOMRect, to: DOMRect): string {
+  const x = at.left + at.width / 2 - (to.left + to.width / 2);
+  const y = at.top + at.height / 2 - (to.top + to.height / 2);
+  return `translate3d(${x}px, ${y}px, 0) scale(${at.width / to.width})`;
+}
+
+/**
  * The phone player's cover, which on opening starts where the mini player's small cover is (`from`) and grows into
  * place. Measured once it's laid out, then animated with transforms only (no re-layout per frame).
  */
@@ -401,13 +414,10 @@ function CoverMorph({
     if (reduce || !shrinks() || !el || !mini?.width || !to?.width) return safeToRemove();
     const frame = el.getBoundingClientRect();
     el.style.transformOrigin = `${to.left - frame.left + to.width / 2}px ${to.top - frame.top + to.height / 2}px`;
+    el.style.willChange = "transform";
     const controls = animate(
       el,
-      {
-        x: mini.left + mini.width / 2 - (to.left + to.width / 2),
-        y: mini.top + mini.height / 2 - (to.top + to.height / 2),
-        scale: mini.width / to.width,
-      },
+      { transform: ["none", towards(mini, to)] },
       SHRINK,
     );
     void controls.then(safeToRemove, safeToRemove);
@@ -427,15 +437,10 @@ function CoverMorph({
     const frame = el.getBoundingClientRect();
     if (!to.width) return;
     el.style.transformOrigin = `${to.left - frame.left + to.width / 2}px ${to.top - frame.top + to.height / 2}px`;
-    const controls = animate(
-      el,
-      {
-        x: [from.left + from.width / 2 - (to.left + to.width / 2), 0],
-        y: [from.top + from.height / 2 - (to.top + to.height / 2), 0],
-        scale: [from.width / to.width, 1],
-      },
-      GROW,
-    );
+    el.style.willChange = "transform";
+    const controls = animate(el, { transform: [towards(from, to), "none"] }, GROW);
+    // Settled: its own layer is no longer needed (a layer kept for nothing costs memory and blurs text on some phones).
+    void controls.then(() => (el.style.willChange = ""), () => {});
     return () => controls.stop();
     // Only on opening: the rect is where the mini player's cover was at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -463,6 +468,9 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
   const hidePlayer = useLook((s) => s.lyricHidePlayer);
   const [browsing, setBrowsing] = useState(false);
   const tucked = hidePlayer && view === "lyrics" && !browsing;
+  // Reading along with the lyrics: the screen stays on while the song plays, instead of dimming at the screen timeout.
+  const playing = usePlayer((s) => s.status === "playing");
+  useKeepScreenOn(open && view === "lyrics" && playing);
   // Opening from the mini player: where its cover is, for the big one to grow out of. Without one (it was swiped
   // away, or motion is reduced) the player slides up as before.
   const from = useMemo(
@@ -477,8 +485,19 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
   const morphOut = !reduce && view === "player" && !!document.querySelector("[data-mini-cover]");
   const morphRef = useRef(morphOut);
   morphRef.current = morphOut;
-  const fadeOut = { exit: "out", variants: { out: (m: boolean) => (m ? { opacity: 0, y: 12, transition: { duration: 0.16 } } : {}) } };
-  const rise = from ? { initial: { opacity: 0, y: 18 }, animate: { opacity: 1, y: 0 }, transition: RISE, ...fadeOut } : fadeOut;
+  // Whole `transform` strings and opacity, which run on the compositor (separate x / y would run on the main thread).
+  const fadeOut = {
+    exit: "out",
+    variants: { out: (m: boolean) => (m ? { opacity: 0, transform: "translate3d(0, 12px, 0)", transition: { duration: 0.16 } } : {}) },
+  };
+  const rise = from
+    ? {
+        initial: { opacity: 0, transform: "translate3d(0, 18px, 0)" },
+        animate: { opacity: 1, transform: "translate3d(0, 0px, 0)" },
+        transition: RISE,
+        ...fadeOut,
+      }
+    : fadeOut;
   // Pulling the player down: the background thins and the corners round, so it reads as going back into the mini
   // player rather than a page sliding away.
   const pull = useMotionValue(0);
@@ -519,7 +538,14 @@ export function NowPlayingSheet({ open, onClose }: { open: boolean; onClose: () 
               exit="out"
               transition={{ duration: 0.28, ease: "easeOut" }}
             >
-              <img src={track.thumb || undefined} alt="" aria-hidden="true" className="absolute inset-0 h-1/2 w-full scale-125 object-cover opacity-25 blur-3xl" />
+              {/* Blurred once on a layer of its own, so fading it doesn't blur it again on every frame. */}
+              <img
+                src={track.thumb || undefined}
+                alt=""
+                aria-hidden="true"
+                decoding="async"
+                className="absolute inset-0 h-1/2 w-full scale-125 object-cover opacity-25 blur-3xl will-change-transform"
+              />
               <div className="absolute inset-0 bg-linear-to-b from-transparent via-bg/70 to-bg" />
             </motion.div>
           </motion.div>
